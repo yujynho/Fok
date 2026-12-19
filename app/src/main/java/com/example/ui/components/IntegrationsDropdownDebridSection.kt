@@ -37,12 +37,12 @@ enum class DebridServiceOption(
     REAL_DEBRID(
         id = "real_debrid",
         title = "Real-Debrid",
-        tokenUrlHint = "Get your API token from real-debrid.com/apitoken"
+        tokenUrlHint = "Get your API token from your Real-Debrid account settings"
     ),
     TORBOX(
         id = "torbox",
         title = "Torbox",
-        tokenUrlHint = "Get your API key from torbox.app/settings"
+        tokenUrlHint = "Get your API key from your Torbox account settings"
     )
 }
 

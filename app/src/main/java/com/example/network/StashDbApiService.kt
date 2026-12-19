@@ -1468,7 +1468,7 @@ object StashDbApiService {
         apiKey: String,
         isJavStash: Boolean = false
     ): Result<JSONObject> = withContext(Dispatchers.IO) {
-        val providerLabel = if (isJavStash) "JAVStash.org" else "StashDB"
+        val providerLabel = if (isJavStash) "JAVStash" else "StashDB"
         val endpoint = if (isJavStash) JAVSTASH_GRAPHQL_ENDPOINT else GRAPHQL_ENDPOINT
         if (apiKey.isBlank()) {
             return@withContext Result.failure(IllegalArgumentException("$providerLabel API Key is required"))
@@ -3208,7 +3208,7 @@ object StashDbApiService {
         blockMalePerformers: Boolean = true,
         isJavStash: Boolean = false
     ): Result<StashSceneQueryResult> {
-        val providerLabel = if (isJavStash) "JAVStash.org" else "StashDB"
+        val providerLabel = if (isJavStash) "JAVStash" else "StashDB"
         if (apiKey.isBlank()) return Result.failure(IllegalArgumentException("$providerLabel API Key is required"))
         val inputObj = JSONObject().apply {
             put("page", page)
@@ -3236,7 +3236,7 @@ object StashDbApiService {
         blockMalePerformers: Boolean = true,
         isJavStash: Boolean = false
     ): Result<StashSceneQueryResult> {
-        val providerLabel = if (isJavStash) "JAVStash.org" else "StashDB"
+        val providerLabel = if (isJavStash) "JAVStash" else "StashDB"
         if (apiKey.isBlank()) return Result.failure(IllegalArgumentException("$providerLabel API Key is required"))
         val inputObj = JSONObject().apply {
             put("page", page)
@@ -3259,7 +3259,7 @@ object StashDbApiService {
     ): Result<StashSceneQueryResult> {
         val clean = query.trim()
         if (clean.isEmpty()) return Result.success(StashSceneQueryResult(0, emptyList()))
-        val providerLabel = if (isJavStash) "JAVStash.org" else "StashDB"
+        val providerLabel = if (isJavStash) "JAVStash" else "StashDB"
         if (apiKey.isBlank()) return Result.failure(IllegalArgumentException("$providerLabel API Key is required"))
 
         val javSpec = if (isJavStash) detectJavSearchCode(clean) else null
@@ -3504,7 +3504,7 @@ object StashDbApiService {
         getCachedTagId(cleanName, isJavStash)?.let { cachedId ->
             return Result.success(cachedId)
         }
-        val providerLabel = if (isJavStash) "JAVStash.org" else "StashDB"
+        val providerLabel = if (isJavStash) "JAVStash" else "StashDB"
         if (apiKey.isBlank()) return Result.failure(IllegalArgumentException("$providerLabel API Key is required"))
 
         val candidates = mutableListOf<Pair<String, String>>()
@@ -3632,7 +3632,7 @@ object StashDbApiService {
         bypassCache: Boolean = false
     ): Result<StashSceneQueryResult> {
         val cleanTagName = tagName.trim()
-        val providerLabel = if (isJavStash) "JAVStash.org" else "StashDB"
+        val providerLabel = if (isJavStash) "JAVStash" else "StashDB"
         if (apiKey.isBlank()) return Result.failure(IllegalArgumentException("$providerLabel API Key is required"))
 
         var effectiveTagId = tagId?.trim()?.takeIf { it.isNotEmpty() }
@@ -3718,7 +3718,7 @@ object StashDbApiService {
         sortMode: StashSceneSortMode = StashSceneSortMode.RELEASE_DATE,
         isJavStash: Boolean = false
     ): Result<SceneProbeResult> {
-        val providerLabel = if (isJavStash) "JAVStash.org" else "StashDB"
+        val providerLabel = if (isJavStash) "JAVStash" else "StashDB"
         if (apiKey.isBlank()) return Result.failure(IllegalArgumentException("$providerLabel API Key is required"))
         val inputObj = JSONObject().apply {
             put("performers", JSONObject().apply {
@@ -3741,7 +3741,7 @@ object StashDbApiService {
         sortMode: StashSceneSortMode = StashSceneSortMode.RELEASE_DATE,
         isJavStash: Boolean = false
     ): Result<SceneProbeResult> {
-        val providerLabel = if (isJavStash) "JAVStash.org" else "StashDB"
+        val providerLabel = if (isJavStash) "JAVStash" else "StashDB"
         if (apiKey.isBlank()) return Result.failure(IllegalArgumentException("$providerLabel API Key is required"))
         val hKey = hierarchyCacheKey(studioId, isJavStash)
         val allStudioIds = if (providedChildIds != null) {
@@ -3941,7 +3941,7 @@ object StashDbApiService {
         bypassCache: Boolean = false,
         excludedStudioIds: Set<String> = emptySet()
     ): Result<StashSceneQueryResult> {
-        val providerLabel = if (isJavStash) "JAVStash.org" else "StashDB"
+        val providerLabel = if (isJavStash) "JAVStash" else "StashDB"
         if (apiKey.isBlank()) return Result.failure(IllegalArgumentException("$providerLabel API Key is required"))
 
         val useCache = page == 1 && sortMode == StashSceneSortMode.RELEASE_DATE && excludedStudioIds.isEmpty()
@@ -4018,7 +4018,7 @@ object StashDbApiService {
                 excludedStudioIds = excludedStudioIds
             )
         }
-        val providerLabel = if (isJavStash) "JAVStash.org" else "StashDB"
+        val providerLabel = if (isJavStash) "JAVStash" else "StashDB"
         if (apiKey.isBlank()) return Result.failure(IllegalArgumentException("$providerLabel API Key is required"))
 
         val performersRes = searchPerformers(cleanQuery, apiKey, blockMalePerformers = blockMalePerformers, isJavStash = isJavStash)
@@ -4088,7 +4088,7 @@ object StashDbApiService {
                 hideVr = hideVr
             )
         }
-        val providerLabel = if (isJavStash) "JAVStash.org" else "StashDB"
+        val providerLabel = if (isJavStash) "JAVStash" else "StashDB"
         if (apiKey.isBlank()) return Result.failure(IllegalArgumentException("$providerLabel API Key is required"))
 
         val studiosRes = searchStudios(cleanQuery, apiKey, isJavStash = isJavStash)

@@ -1080,7 +1080,7 @@ create trigger trg_archive_user_vault_before_update
             } else {
                 sanitizeAvatarUrl(trimmedAvatar)
                     ?: return@withContext Result.failure(
-                        IllegalArgumentException("Profile URL must be a valid HTTP/HTTPS image link.")
+                        IllegalArgumentException("Profile photo must be a valid direct web image link.")
                     )
             }
             val trimmedBg = backgroundUrl.trim()
@@ -1089,7 +1089,7 @@ create trigger trg_archive_user_vault_before_update
             } else {
                 sanitizeAvatarUrl(trimmedBg)
                     ?: return@withContext Result.failure(
-                        IllegalArgumentException("Background URL must be a valid HTTP/HTTPS image link.")
+                        IllegalArgumentException("Background must be a valid direct web image link.")
                     )
             }
 

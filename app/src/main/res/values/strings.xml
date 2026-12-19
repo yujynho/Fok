@@ -35,7 +35,7 @@
     <string name="settings_filter_excluded_keywords_error_long">Maximum %1$d characters per keyword</string>
     <string name="settings_filter_excluded_keywords_error_duplicate">Keyword is already in the list</string>
     <string name="settings_filter_excluded_keywords_error_limit">Maximum %1$d keywords allowed</string>
-    <string name="adjust_photo_local_url_warning">Local or unsupported photo link. Use a direct http/https image URL so it backs up to the cloud.</string>
+    <string name="adjust_photo_local_url_warning">Local or unsupported photo link. Use a direct web image link so it backs up to the cloud.</string>
     <string name="adjust_photo_url_too_long_warning">This image URL is longer than 2,048 characters and will not be included in cloud backups.</string>
     <string name="sync_retry_button">Retry</string>
     <string name="sync_paused_default_message">Auto Sync is paused to protect your data.</string>
@@ -73,12 +73,12 @@
     <string name="kanime_ep_load_failed">Unable to load episodes</string>
     <string name="kanime_ep_load_failed_subtitle">Check your connection and try again.</string>
     <string name="kanime_ep_retry">Retry</string>
-    <string name="kanime_search_placeholder">Search hstream.moe…</string>
+    <string name="kanime_search_placeholder">Search Kanime…</string>
     <string name="kanime_clear_active_search">Clear active search</string>
     <string name="kanime_filter_button_label">Filters</string>
     <string name="kanime_filter_button_count">Filters (%1$d)</string>
     <string name="kanime_filter_title">Kanime Filters</string>
-    <string name="kanime_filter_subtitle">Filter hstream.moe by edition, sort order, and tags</string>
+    <string name="kanime_filter_subtitle">Filter by edition, sort order, and tags</string>
     <string name="kanime_filter_edition">Edition</string>
     <string name="kanime_filter_all">All</string>
     <string name="kanime_filter_sort">Sort Order</string>

@@ -1093,7 +1093,7 @@ object ProfileImageOptimizer {
     ): Result<OptimizedProfileImage> = withContext(Dispatchers.IO) {
         val cleanUrl = SupabaseSyncService.sanitizeAvatarUrl(rawUrl)
             ?: return@withContext Result.failure(
-                IllegalArgumentException("URL must start with https:// or http:// (local files and base64 are disabled).")
+                IllegalArgumentException("Please enter a valid direct web image link (local files and base64 are disabled).")
             )
 
         val appContext = context.applicationContext

@@ -146,7 +146,7 @@ object DebridCacheProber {
         if (rdAccount.isReachable && (!rdAccount.isAuthorized || !rdAccount.isPremium)) {
             val warning = when {
                 !rdAccount.isAuthorized ->
-                    "Real-Debrid token rejected (${rdAccount.errorMessage}). Refresh your API token at real-debrid.com/apitoken in Settings."
+                    "Real-Debrid token rejected (${rdAccount.errorMessage}). Refresh your API token in Settings."
                 else -> {
                     val userTag = rdAccount.username.takeIf { it.isNotBlank() }?.let { " ($it)" }.orEmpty()
                     "Real-Debrid account$userTag is Free / Premium expired. Downloads require an active Real-Debrid Premium subscription."

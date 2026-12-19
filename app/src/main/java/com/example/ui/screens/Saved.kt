@@ -1375,7 +1375,7 @@ fun SavedScreen(
                             SettingsDivider()
                             SettingsBottomSheetOptionRow(
                                 title = "Play External Stream URL",
-                                subtitle = "Paste an http/https video or HLS/DASH stream link",
+                                subtitle = "Paste a video or HLS/DASH stream link",
                                 iconRole = AppIconRole.URL_LINK,
                                 onClick = {
                                     externalStreamUrlError = null
@@ -1415,7 +1415,7 @@ fun SavedScreen(
                                     .testTag("saved_external_stream_url_input"),
                                 placeholder = {
                                     Text(
-                                        text = "https://example.com/stream.m3u8",
+                                        text = "Paste stream link",
                                         color = palette.textMuted,
                                         fontSize = 14.sp
                                     )

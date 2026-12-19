@@ -1426,7 +1426,7 @@ private fun SettingsIntegrationsMetadataContent(
                         value = stashDbKey,
                         onValueChange = { stashDbKey = it },
                         placeholder = "Paste StashDB API token here...",
-                        helperText = "Get API key from stashdb.org profile",
+                        helperText = "Get your API key from your StashDB profile",
                         isVisible = showStashDbKey,
                         onToggleVisibility = { showStashDbKey = !showStashDbKey },
                         testTag = "stashdb_api_key_input",
@@ -1434,11 +1434,11 @@ private fun SettingsIntegrationsMetadataContent(
                     )
                     SettingsDivider()
                     SettingsApiKeyField(
-                        label = "JAVStash.org API Key",
+                        label = "JAVStash API Key",
                         value = javstashKey,
                         onValueChange = { javstashKey = it },
-                        placeholder = "Paste JAVStash.org API token here...",
-                        helperText = "Get API key from javstash.org profile",
+                        placeholder = "Paste JAVStash API token here...",
+                        helperText = "Get your API key from your JAVStash profile",
                         isVisible = showJavstashKey,
                         onToggleVisibility = { showJavstashKey = !showJavstashKey },
                         testTag = "javstash_api_key_input",

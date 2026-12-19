@@ -115,7 +115,7 @@ fun SettingsCaptionsSubtitlesPage(
                 )
             }
             SettingsFooterCaption(
-                text = "Automatically capture JAV subtitles by code from subtitlecat.com in your preferred language."
+                text = "Automatically capture JAV subtitles by code from SubtitleCat in your preferred language."
             )
         }
     }

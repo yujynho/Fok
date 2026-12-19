@@ -209,7 +209,7 @@ fun CataloguesManagementSection(
                 ManageableCatalogItem(
                     id = "JAVSTASH_TRENDING",
                     title = "JAVStash - Trending",
-                    subtitle = "JAVStash.org  |  Community",
+                    subtitle = "JAVStash  |  Community",
                     badge = "Built-in",
                     defaultName = "JAVStash"
                 )
@@ -265,7 +265,7 @@ fun CataloguesManagementSection(
             }
             val sourceLabel = when {
                 isSexMexActor -> "SexMex  |  Performer"
-                actor.isJavStash -> "JAVStash.org  |  Performer"
+                actor.isJavStash -> "JAVStash  |  Performer"
                 else -> "StashDB  |  Performer"
             }
             list.add(
@@ -282,7 +282,7 @@ fun CataloguesManagementSection(
         for (studio in allStudios) {
             val catId = "STUDIO:${studio.name}"
             if (catId in deletedSet) continue
-            val sourceLabel = if (studio.isJavStash) "JAVStash.org  |  Studio" else "StashDB  |  Studio"
+            val sourceLabel = if (studio.isJavStash) "JAVStash  |  Studio" else "StashDB  |  Studio"
             list.add(
                 ManageableCatalogItem(
                     id = catId,
@@ -442,7 +442,7 @@ fun CataloguesManagementSection(
             previewCoverUrl = target.previewCoverUrl ?: StashDbApiService.getCachedStudioLatestCover(target.studioName),
             fallbackDrawableRes = fallbackRes,
             sourceLabel = if (matchedStudio != null) {
-                if (isJav) "JAVStash.org  |  Followed Studio" else "StashDB  |  Followed Studio"
+                if (isJav) "JAVStash  |  Followed Studio" else "StashDB  |  Followed Studio"
             } else {
                 if (isJav) "JAVStash Studio" else "Selected Card Studio"
             },
@@ -4896,7 +4896,7 @@ internal fun buildFollowedCustomizableStudios(
             logoUrl = logo ?: existing?.logoUrl,
             previewCoverUrl = existing?.previewCoverUrl ?: previewCover,
             fallbackDrawableRes = fallbackRes,
-            sourceLabel = if (isJav) "JAVStash.org  |  Followed Studio" else "StashDB  |  Followed Studio",
+            sourceLabel = if (isJav) "JAVStash  |  Followed Studio" else "StashDB  |  Followed Studio",
             isJavStash = isJav,
             previewAspectRatio = if (isJav) StashDbApiService.JAVSTASH_COVER_ASPECT_RATIO else (16f / 9f)
         )

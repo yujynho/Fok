@@ -1712,12 +1712,6 @@ internal fun EKentaiVerifySheet(
     var isDisposed by remember { mutableStateOf(false) }
     val latestOnVerified by rememberUpdatedState(onVerified)
 
-    val hostLabel = remember(currentPageUrl) {
-        runCatching { android.net.Uri.parse(currentPageUrl).host }
-            .getOrNull()
-            .orEmpty()
-            .ifBlank { "e-hentai.org" }
-    }
     val isCurrentlyOnLoginPage = remember(currentPageUrl) {
         currentPageUrl.contains("act=Login", ignoreCase = true)
     }
@@ -1725,7 +1719,7 @@ internal fun EKentaiVerifySheet(
     SettingsModalBottomSheet(
         title = if (isLoginFlow) "E-Hentai Web Sign-In" else "E-Hentai Session & Verify",
         subtitle = if (isLoginFlow) {
-            "Sign in on forums.e-hentai.org. Your session is captured automatically once logged in."
+            "Sign in below. Your session is captured automatically once logged in."
         } else {
             "Accept content warnings, verify browser, or sign in to continue."
         },
@@ -1758,7 +1752,7 @@ internal fun EKentaiVerifySheet(
                     modifier = Modifier.size(14.dp)
                 )
                 Text(
-                    text = hostLabel,
+                    text = if (isLoginFlow) "E-Hentai Sign-In" else "E-Hentai",
                     color = settingsColors.textSecondary,
                     fontSize = 12.sp,
                     maxLines = 1,

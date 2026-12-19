@@ -763,7 +763,7 @@ fun ManhwaScreen(
                                             subtitle = if (hasActiveFilters || isSearchMode) {
                                                 "Try clearing active genre or status filters, or search with another title."
                                             } else {
-                                                "Pull down to refresh or verify manhwaread.com in browser."
+                                                "Pull down to refresh or verify the site in browser."
                                             },
                                             actionLabel = when {
                                                 isSearchMode -> "Clear Search"
@@ -1409,7 +1409,7 @@ private fun ManhwaFilterBottomSheet(
 
     SettingsModalBottomSheet(
         title = "ManhwaRead Filters",
-        subtitle = "Filter https://manhwaread.com/ by status and genres",
+        subtitle = "Filter ManhwaRead by status and genres",
         onDismissRequest = onDismissRequest,
         sheetState = sheetState,
         colors = settingsColors,
@@ -1957,7 +1957,7 @@ internal fun ManhwaCloudflareVerifySheet(
     }
 
     SettingsModalBottomSheet(
-        title = "Verify manhwaread.com",
+        title = "Verify ManhwaRead",
         subtitle = statusText,
         onDismissRequest = onDismissRequest,
         sheetState = sheetState,

@@ -125,7 +125,7 @@ fun EKentaiAccountSectionCard(
                 if (session.memberId.isNotBlank()) {
                     append("Member #${session.memberId}")
                 } else {
-                    append("e-hentai.org")
+                    append("E-Hentai")
                 }
                 append(" • ")
                 append(
@@ -590,7 +590,7 @@ fun EKentaiAccountSectionCard(
                                     fontWeight = FontWeight.SemiBold
                                 )
                                 Text(
-                                    text = "Opens forums.e-hentai.org directly inside the app so you can solve Cloudflare or CAPTCHA checks. Your session is captured automatically when login finishes.",
+                                    text = "Opens the E-Hentai sign-in page directly inside the app so you can solve Cloudflare or CAPTCHA checks. Your session is captured automatically when login finishes.",
                                     color = colors.textSecondary,
                                     fontSize = 12.5.sp,
                                     lineHeight = 17.sp
@@ -713,7 +713,7 @@ fun EKentaiAccountBottomSheet(
         subtitle = if (session.isLoggedIn) {
             "Signed in as ${session.username.ifBlank { "Member" }}"
         } else {
-            "forums.e-hentai.org • e-hentai.org"
+            "Sign in to sync your E-Hentai favorites"
         },
         onDismissRequest = onDismissRequest,
         sheetState = sheetState,

@@ -510,11 +510,11 @@ fun AccountProfileEditorBottomSheet(
         }
 
         if (checkAvatar && cleanAvatarInput.isNotEmpty() && SupabaseSyncService.sanitizeAvatarUrl(cleanAvatarInput) == null) {
-            validationError = "Profile URL must start with https:// or http://"
+            validationError = "Please enter a valid direct web image link for your profile photo."
             return
         }
         if (checkBg && cleanBgInput.isNotEmpty() && SupabaseSyncService.sanitizeAvatarUrl(cleanBgInput) == null) {
-            validationError = "Background URL must start with https:// or http://"
+            validationError = "Please enter a valid direct web image link for your background."
             return
         }
 
@@ -1353,7 +1353,7 @@ private fun UrlInputWithPasteRow(
                 singleLine = true,
                 placeholder = {
                     Text(
-                        text = "https://example.com/image.jpg",
+                        text = "Paste image link",
                         fontSize = 14.sp,
                         color = colors.textSecondary.copy(alpha = 0.7f),
                         maxLines = 1,

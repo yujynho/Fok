@@ -16999,7 +16999,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 _rawHomeJavStashScenes.value = emptyList()
                 _homeJavStashTrendingScenes.value = emptyList()
                 _homeJavStashCanLoadMore.value = false
-                _homeJavStashError.value = "Set your JAVStash.org API Key in Settings → Integrations"
+                _homeJavStashError.value = "Set your JAVStash API Key in Settings → Integrations"
                 _isHomeJavStashLoading.value = false
                 return@launch
             }
@@ -17024,7 +17024,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 _rawHomeJavStashScenes.value = emptyList()
                 _homeJavStashTrendingScenes.value = emptyList()
                 _homeJavStashCanLoadMore.value = false
-                _homeJavStashError.value = err.message ?: "Failed to load JAVStash.org trending scenes"
+                _homeJavStashError.value = err.message ?: "Failed to load JAVStash trending scenes"
                 _isHomeJavStashLoading.value = false
             }
         }
@@ -20275,7 +20275,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         val scheme = parsedUri?.scheme?.lowercase().orEmpty()
         val host = parsedUri?.host?.trim().orEmpty()
         if ((scheme != "http" && scheme != "https") || host.isEmpty()) {
-            return "Enter a valid http:// or https:// stream URL"
+            return "Enter a valid stream link"
         }
 
         val lowerPath = trimmed.substringBefore('?').substringBefore('#').lowercase()
@@ -20295,7 +20295,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 ?.replace('-', ' ')
                 ?.trim()
                 ?.takeIf { it.length >= 2 }
-            ?: host
+            ?: "External Stream"
 
         resolveVideoJob?.cancel()
         resolveVideoJob = null

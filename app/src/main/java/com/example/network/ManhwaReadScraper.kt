@@ -625,7 +625,7 @@ object ManhwaReadScraper {
             }
             if (cleanQuery.isEmpty() && genreIds.isEmpty() && status == ManhwaStatusFilter.ALL) {
                 if (sawChallenge || !sawValidNonCfEmpty) {
-                    throw CloudflareChallengeException("Cloudflare verification required on manhwaread.com. Tap Verify Site to continue.")
+                    throw CloudflareChallengeException("Cloudflare verification required on ManhwaRead. Tap Verify Site to continue.")
                 }
             }
             ManhwaFeedPage(emptyList(), hasNextPage = false, currentPage = safePage)
@@ -2248,7 +2248,7 @@ object ManhwaReadScraper {
                         lastWebViewSessionSolvedAtMs < lastHeadlessCfFailureAtMs
                     if (recentlyFailedCf) {
                         throw CloudflareChallengeException(
-                            "Cloudflare verification required on manhwaread.com. Tap Verify Site to continue."
+                            "Cloudflare verification required on ManhwaRead. Tap Verify Site to continue."
                         )
                     }
                     val loaded = fetchHtmlWithWebView(url = url, context = context)
@@ -2258,7 +2258,7 @@ object ManhwaReadScraper {
                     } else {
                         lastHeadlessCfFailureAtMs = System.currentTimeMillis()
                         throw CloudflareChallengeException(
-                            "Cloudflare verification required on manhwaread.com. Tap Verify Site to continue."
+                            "Cloudflare verification required on ManhwaRead. Tap Verify Site to continue."
                         )
                     }
                 }
@@ -2270,7 +2270,7 @@ object ManhwaReadScraper {
 
         val errMsg = httpFailure?.message.orEmpty()
         if (errMsg.contains("403") || errMsg.contains("503") || httpFailure == null) {
-            throw CloudflareChallengeException("Cloudflare verification required on manhwaread.com. Tap Verify Site to continue.")
+            throw CloudflareChallengeException("Cloudflare verification required on ManhwaRead. Tap Verify Site to continue.")
         }
         throw httpFailure
     }

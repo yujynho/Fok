@@ -172,7 +172,7 @@ class RealDebridProvider(private val apiKeyProvider: () -> String) : DebridProvi
         val lower = rawError.lowercase(Locale.US)
         return when {
             errorCode == 8 || lower.contains("bad_token") || statusCode == 401 ->
-                "Real-Debrid API token is invalid or expired. Generate a fresh token at real-debrid.com/apitoken and update Settings."
+                "Real-Debrid API token is invalid or expired. Generate a fresh token from your Real-Debrid account and update Settings."
 
             errorCode == 20 || lower.contains("not_premium") || lower.contains("premium_needed") ->
                 "Real-Debrid Premium subscription is required for downloads. Check your account or update your API token in Settings."
@@ -185,7 +185,7 @@ class RealDebridProvider(private val apiKeyProvider: () -> String) : DebridProvi
                         "Real-Debrid Premium expired or Free account$userHint. Renew Premium or enter your own API token in Settings."
                     }
                     acct.isReachable && !acct.isAuthorized ->
-                        "Real-Debrid rejected your API token (${acct.errorMessage}). Refresh your token at real-debrid.com/apitoken."
+                        "Real-Debrid rejected your API token (${acct.errorMessage}). Refresh your token in Settings."
                     else ->
                         "Real-Debrid permission_denied (code 9): account restricted, VPN/datacenter IP blocked, or API token needs refresh in Settings."
                 }

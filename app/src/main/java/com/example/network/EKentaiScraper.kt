@@ -791,7 +791,7 @@ object EKentaiScraper {
 
         if (!isValidAuthCookieValue("ipb_member_id", memberId)) {
             throw EKentaiAuthException(
-                "Missing or invalid ipb_member_id cookie. Paste cookies from e-hentai.org or enter ipb_member_id and ipb_pass_hash."
+                "Missing or invalid ipb_member_id cookie. Paste your E-Hentai cookies or enter ipb_member_id and ipb_pass_hash."
             )
         }
         if (!isValidAuthCookieValue("ipb_pass_hash", passHash) || passHash.length < 6) {

@@ -80,7 +80,7 @@ object HeroModePolicy {
             HeroCatalogOption(
                 id = CATALOG_JAVSTASH_TRENDING,
                 displayTitle = resolveCatalogDisplayName(CATALOG_JAVSTASH_TRENDING, "JAVStash", customCatalogNames),
-                subtitle = "JAVStash.org  |  Latest",
+                subtitle = "JAVStash  |  Latest",
                 badge = "Built-in"
             )
         )
@@ -125,7 +125,7 @@ object HeroModePolicy {
             }
             val sourceLabel = when {
                 isSexMexActor -> "SexMex  |  Performer"
-                actor.isJavStash -> "JAVStash.org  |  Performer"
+                actor.isJavStash -> "JAVStash  |  Performer"
                 else -> "StashDB  |  Performer"
             }
             addOption(
@@ -140,7 +140,7 @@ object HeroModePolicy {
 
         for (studio in allStudios) {
             val catId = "$STUDIO_CATALOG_PREFIX${studio.name}"
-            val sourceLabel = if (studio.isJavStash) "JAVStash.org  |  Studio" else "StashDB  |  Studio"
+            val sourceLabel = if (studio.isJavStash) "JAVStash  |  Studio" else "StashDB  |  Studio"
             addOption(
                 HeroCatalogOption(
                     id = catId,
