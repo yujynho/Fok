@@ -1,6 +1,7 @@
 package com.example
 
 import android.graphics.Color
+import android.graphics.drawable.ColorDrawable
 import android.os.Build
 import android.os.Bundle
 import androidx.activity.ComponentActivity
@@ -8,9 +9,9 @@ import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.fadeOut
+import androidx.compose.animation.core.snap
+import androidx.compose.animation.core.tween
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
 import androidx.compose.animation.togetherWith
@@ -20,10 +21,13 @@ import androidx.compose.material3.Surface
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.core.view.WindowInsetsControllerCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -61,17 +65,39 @@ class MainActivity : ComponentActivity() {
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
+        // Suppress the animated splash whenever the Activity is recreated from saved state
+        if (savedInstanceState != null) {
+            com.example.ui.startup.StartupSessionCoordinator.suppressForRecreation()
+        }
+        val cachedWindowTheme = com.example.ui.startup.StartupSessionCoordinator.resolveCachedWindowTheme(this)
+        val animatorScale = com.example.ui.startup.StartupSessionCoordinator.resolveAnimatorDurationScale(this)
+
         super.onCreate(savedInstanceState)
         currentIntentState.value = intent
 
-        // Note: Global tuned Coil ImageLoader (20% MemoryCache, 150MB DiskCache, RGB_565,
-        // HeifAvifGuardDecoderFactory, SvgDecoder) and one-time legacy cache cleanup are
-        // provided by GoonyApplication (ImageLoaderFactory). No duplicate loader created here.
+        // Match window background to the user's cached palette before Compose draws Frame 0
+        window.setBackgroundDrawable(ColorDrawable(cachedWindowTheme.backgroundColorInt))
 
-        // Pure Transparent Edge-To-Edge for both Status Bar and Navigation Bar
+        // On Android 12+, dismiss the OS splash immediately on first frame so the animated Compose
+        // splash takes over seamlessly without a competing fade or double-icon jump.
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            runCatching {
+                splashScreen.setOnExitAnimationListener { splashScreenView ->
+                    splashScreenView.setBackgroundColor(cachedWindowTheme.backgroundColorInt)
+                    splashScreenView.remove()
+                }
+            }
+        }
+
+        // Pure Transparent Edge-To-Edge matching the cached Light/Dark/Amoled theme contrast
+        val initialBarStyle = if (cachedWindowTheme.isLight) {
+            SystemBarStyle.light(Color.TRANSPARENT, Color.TRANSPARENT)
+        } else {
+            SystemBarStyle.dark(Color.TRANSPARENT)
+        }
         enableEdgeToEdge(
-            statusBarStyle = SystemBarStyle.auto(Color.TRANSPARENT, Color.TRANSPARENT),
-            navigationBarStyle = SystemBarStyle.auto(Color.TRANSPARENT, Color.TRANSPARENT)
+            statusBarStyle = initialBarStyle,
+            navigationBarStyle = initialBarStyle
         )
 
         // Disable system-enforced scrim / contrast behind Status Bar & Navigation Bar on Android 10 (Q) and newer
@@ -114,9 +140,25 @@ class MainActivity : ComponentActivity() {
             }
 
             val startupWarmupState by viewModel.startupWarmupState.collectAsStateWithLifecycle()
-            val isAppResourcesLoading by viewModel.isAppResourcesLoading.collectAsStateWithLifecycle()
+            val isAppResourcesLoadingState = viewModel.isAppResourcesLoading.collectAsStateWithLifecycle()
+            val isAppResourcesLoading = isAppResourcesLoadingState.value
             val isBackendWarmupReady by viewModel.isBackendWarmupReady.collectAsStateWithLifecycle()
             val isAppLocked by viewModel.isAppLocked.collectAsStateWithLifecycle()
+
+            // Keep system bar icon contrast and window background synced with runtime theme toggles
+            val isLightTheme = settings.currentTheme.equals("light", ignoreCase = true)
+            LaunchedEffect(settings.currentTheme) {
+                val bgInt = when (settings.currentTheme.lowercase()) {
+                    "amoled" -> Color.BLACK
+                    "light" -> 0xFFF2F2F7.toInt()
+                    else -> 0xFF151618.toInt()
+                }
+                window.setBackgroundDrawable(ColorDrawable(bgInt))
+                WindowInsetsControllerCompat(window, window.decorView).apply {
+                    isAppearanceLightStatusBars = isLightTheme
+                    isAppearanceLightNavigationBars = isLightTheme
+                }
+            }
 
             // Gate deep-link / notification navigation until LoadingScreen is dismissed and unlocked
             LaunchedEffect(latestIntent, isAppResourcesLoading, isAppLocked) {
@@ -149,13 +191,34 @@ class MainActivity : ComponentActivity() {
                 }
             }
 
-            // Synchronized reveal choreography: Layer 0 subtly scales from 0.985f -> 1.0f and
-            // rises from alpha 0.92f -> 1.0f in lockstep with LoadingScreen's fadeOut + scaleOut(1.04f).
-            val revealProgress by animateFloatAsState(
+            // Synchronized zero-recomposition exit choreography driven by a single State<Float>:
+            // read strictly inside graphicsLayer/Canvas draw scopes so neither MainActivity nor
+            // LoadingScreen recomposes per frame during the reveal.
+            val splashExitDurationMs = remember(
+                settings.animationDurationMs,
+                animatorScale,
+                startupWarmupState.showSplashVisuals
+            ) {
+                com.example.ui.startup.StartupSessionCoordinator.computeSplashExitDurationMs(
+                    appMotionDurationMs = settings.animationDurationMs,
+                    animatorScale = animatorScale,
+                    showSplashVisuals = startupWarmupState.showSplashVisuals
+                )
+            }
+            val revealProgressState = animateFloatAsState(
                 targetValue = if (isAppResourcesLoading) 0f else 1f,
-                animationSpec = AppMotion.DefaultFloatSpec,
+                animationSpec = if (splashExitDurationMs <= 0) {
+                    snap()
+                } else {
+                    tween(durationMillis = splashExitDurationMs, easing = AppMotion.SmoothEaseOut)
+                },
                 label = "startup_shell_reveal"
             )
+            val showSplashOverlay by remember(isAppResourcesLoadingState, revealProgressState) {
+                derivedStateOf {
+                    isAppResourcesLoadingState.value || revealProgressState.value < 0.998f
+                }
+            }
 
             val bottomSheetHostState = rememberBottomSheetHostState()
             val profilePreviewHostState = rememberProfilePreviewHostState()
@@ -191,11 +254,14 @@ class MainActivity : ComponentActivity() {
                                         }
                                     )
                                     .graphicsLayer {
-                                        if (revealProgress < 0.999f) {
-                                            val s = 0.985f + (0.015f * revealProgress)
+                                        val p = revealProgressState.value
+                                        if (p < 0.999f && startupWarmupState.showSplashVisuals) {
+                                            val s = 0.968f + (0.032f * p)
                                             scaleX = s
                                             scaleY = s
-                                            alpha = 0.92f + (0.08f * revealProgress)
+                                            // Keep >= 0.01f while hidden under opaque splash so the first
+                                            // draw pass & VSYNC settlement still execute cleanly.
+                                            alpha = 0.01f + (0.99f * p)
                                         }
                                     }
                             ) {
@@ -231,19 +297,17 @@ class MainActivity : ComponentActivity() {
                             }
                         }
 
-                        // Layer 1: Opaque LoadingScreen curtain hosting the full-viewport warmup sandbox.
-                        // Exits with synchronized fadeOut + subtle zoom-out (1.04f) and immediately unmounts
-                        // the warmup sandbox when invisible.
-                        AnimatedVisibility(
-                            visible = isAppResourcesLoading,
-                            enter = AppMotion.DefaultFadeIn,
-                            exit = AppMotion.DefaultFadeOut +
-                                scaleOut(targetScale = 1.04f, animationSpec = AppMotion.DefaultFloatSpec)
-                        ) {
+                        // Layer 1: One-shot cold-start splash overlay (or silent solid curtain on warm
+                        // start / recreation). Unmounts immediately once revealProgressState reaches 1f.
+                        if (showSplashOverlay) {
                             LoadingScreen(
                                 progress = startupWarmupState.progress,
                                 stageLabel = startupWarmupState.stageLabel,
                                 settings = settings,
+                                showSplashVisuals = startupWarmupState.showSplashVisuals,
+                                isReducedMotion = startupWarmupState.isReducedMotion,
+                                isBlockingInput = isAppResourcesLoading,
+                                exitProgressProvider = { revealProgressState.value },
                                 onWarmupProgress = viewModel::updateWarmupProgress,
                                 onWarmupComplete = viewModel::markUiEngineWarmupComplete
                             )

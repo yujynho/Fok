@@ -1,9 +1,12 @@
 package com.example.ui.theme.icons
 
 import com.example.data.local.entity.SettingsEntity
+import com.example.ui.components.glass.LiquidGlassNavItem
+import com.example.ui.components.settingsColorsFor
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Test
 
 class AppIconsTest {
@@ -47,7 +50,10 @@ class AppIconsTest {
             AppIconRole.BOOKMARK,
             AppIconRole.NOTIFICATION,
             AppIconRole.SETTINGS,
-            AppIconRole.PLAY
+            AppIconRole.PLAY,
+            AppIconRole.ONLYHAVEN,
+            AppIconRole.CLOSE,
+            AppIconRole.FIRE
         )
 
         sampleActiveRoles.forEach { role ->
@@ -63,5 +69,37 @@ class AppIconsTest {
             assertNotEquals("Inactive BROKEN and SOLID vectors should differ for $role", brokenInactive, solidVector)
             assertNotEquals("Inactive OUTLINE and BROKEN vectors should differ for $role", outlineInactive, brokenInactive)
         }
+    }
+
+    @Test
+    fun `onlyhaven navigation item uses ONLYHAVEN icon role with uniform 24x24 scaling`() {
+        val onlyhavenItem = LiquidGlassNavItem.defaultNavItems.first { it.id == "onlyhaven" }
+        assertEquals(AppIconRole.ONLYHAVEN, onlyhavenItem.iconRole)
+        assertNull(onlyhavenItem.brandIconRes)
+        assertEquals(1.0f, onlyhavenItem.iconOpticalWidthScale, 0f)
+        assertEquals(1.0f, onlyhavenItem.iconOpticalHeightScale, 0f)
+    }
+
+    @Test
+    fun `kanime navigation item uses FIRE icon role with uniform 24x24 scaling`() {
+        val kanimeItem = LiquidGlassNavItem.defaultNavItems.first { it.id == "kanime" }
+        assertEquals(AppIconRole.FIRE, kanimeItem.iconRole)
+        assertNull(kanimeItem.brandIconRes)
+        assertEquals(1.0f, kanimeItem.iconOpticalWidthScale, 0f)
+        assertEquals(1.0f, kanimeItem.iconOpticalHeightScale, 0f)
+    }
+
+    @Test
+    fun `bottom sheet surface colors stay distinct from screen backgrounds across all themes`() {
+        val light = settingsColorsFor(isLight = true, isAmoled = false)
+        val amoled = settingsColorsFor(isLight = false, isAmoled = true)
+        val dark = settingsColorsFor(isLight = false, isAmoled = false)
+
+        listOf("Light" to light, "AMOLED" to amoled, "Dark" to dark).forEach { (name, colors) ->
+            assertNotEquals("$name sheetBackground must differ from theme background", colors.background, colors.sheetBackground)
+            assertNotEquals("$name sheetCardContainer must differ from sheetBackground", colors.sheetBackground, colors.sheetCardContainer)
+            assertNotEquals("$name sheetButtonContainer must differ from sheetBackground", colors.sheetBackground, colors.sheetButtonContainer)
+        }
+        assertEquals(3, setOf(light.sheetBackground, amoled.sheetBackground, dark.sheetBackground).size)
     }
 }

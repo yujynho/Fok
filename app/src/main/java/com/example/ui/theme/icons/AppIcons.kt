@@ -3,6 +3,7 @@ package com.example.ui.theme.icons
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.PathFillType
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
@@ -47,6 +48,7 @@ enum class AppIconRole {
     SAVE_CHECK,
     CHECK,
     CANCEL_CLOSE,
+    CLOSE,
     BACK,
     CHEVRON_FORWARD,
     CHEVRON_DOWN,
@@ -124,7 +126,9 @@ enum class AppIconRole {
     STORAGE,
     PAW,
     BOOK_OPEN,
-    EKENTAI
+    EKENTAI,
+    ONLYHAVEN,
+    FIRE
 }
 
 object AppIcons {
@@ -245,6 +249,11 @@ object AppIcons {
                 AppIconStyle.OUTLINE -> Iconsax.Outline.CloseCircle
                 AppIconStyle.BROKEN -> Iconsax.Broken.CloseCircle
                 AppIconStyle.SOLID -> Iconsax.Bold.CloseCircle
+            }
+            AppIconRole.CLOSE -> when (effectiveStyle) {
+                AppIconStyle.OUTLINE -> BareCloseOutlineIcon
+                AppIconStyle.BROKEN -> BareCloseBrokenIcon
+                AppIconStyle.SOLID -> BareCloseSolidIcon
             }
             AppIconRole.BACK -> when (effectiveStyle) {
                 AppIconStyle.OUTLINE -> Iconsax.Outline.ArrowLeft
@@ -635,6 +644,16 @@ object AppIcons {
                 AppIconStyle.OUTLINE -> EKentaiOutlineIcon
                 AppIconStyle.BROKEN -> EKentaiBrokenIcon
                 AppIconStyle.SOLID -> EKentaiSolidIcon
+            }
+            AppIconRole.ONLYHAVEN -> when (effectiveStyle) {
+                AppIconStyle.OUTLINE -> OnlyhavenOutlineIcon
+                AppIconStyle.BROKEN -> OnlyhavenBrokenIcon
+                AppIconStyle.SOLID -> OnlyhavenSolidIcon
+            }
+            AppIconRole.FIRE -> when (effectiveStyle) {
+                AppIconStyle.OUTLINE -> FireOutlineIcon
+                AppIconStyle.BROKEN -> FireBrokenIcon
+                AppIconStyle.SOLID -> FireSolidIcon
             }
         }
     }
@@ -1562,6 +1581,324 @@ private val EKentaiSolidIcon: ImageVector by lazy {
             horizontalLineTo(15.2f)
             moveTo(9.2f, 12.0f)
             horizontalLineTo(14.0f)
+        }
+    }.build()
+}
+
+private val OnlyhavenOutlineIcon: ImageVector by lazy {
+    ImageVector.Builder(
+        name = "OnlyhavenOutline",
+        defaultWidth = 24.dp,
+        defaultHeight = 24.dp,
+        viewportWidth = 24f,
+        viewportHeight = 24f
+    ).apply {
+        path(
+            stroke = SolidColor(Color.Black),
+            strokeLineWidth = 1.5f,
+            strokeLineCap = StrokeCap.Round,
+            strokeLineJoin = StrokeJoin.Round,
+            strokeLineMiter = 10f
+        ) {
+            moveTo(8.25f, 14.25f)
+            curveTo(9.4926f, 14.25f, 10.5f, 13.2426f, 10.5f, 12f)
+            curveTo(10.5f, 10.7574f, 9.4926f, 9.75f, 8.25f, 9.75f)
+            curveTo(7.0074f, 9.75f, 6f, 10.7574f, 6f, 12f)
+            curveTo(6f, 13.2426f, 7.0074f, 14.25f, 8.25f, 14.25f)
+            close()
+        }
+        path(
+            stroke = SolidColor(Color.Black),
+            strokeLineWidth = 1.5f,
+            strokeLineCap = StrokeCap.Round,
+            strokeLineJoin = StrokeJoin.Round,
+            strokeLineMiter = 10f
+        ) {
+            moveTo(8.25f, 19.5f)
+            lineTo(10.5f, 12.3486f)
+            curveTo(12.813f, 4.998f, 13.9986f, 4.5f, 19.4838f, 4.5f)
+            lineTo(23.25f, 4.5f)
+            curveTo(22.62f, 7.275f, 20.4486f, 9.3948f, 16.68f, 10.125f)
+            curveTo(18.5856f, 10.6734f, 20.835f, 10.125f, 20.835f, 10.125f)
+            curveTo(20.1822f, 12.975f, 18.1122f, 14.76f, 15.1272f, 14.9772f)
+            curveTo(13.9442f, 17.7233f, 11.2401f, 19.5016f, 8.25f, 19.5f)
+            close()
+            moveTo(13.1518f, 6.3235f)
+            curveTo(10.6339f, 4.1493f, 6.9846f, 3.8935f, 4.188f, 5.6952f)
+            curveTo(1.3914f, 7.4969f, 0.1159f, 10.9256f, 1.055f, 14.1171f)
+            curveTo(1.9941f, 17.3085f, 4.9233f, 19.5f, 8.25f, 19.5f)
+        }
+    }.build()
+}
+
+private val OnlyhavenBrokenIcon: ImageVector by lazy {
+    ImageVector.Builder(
+        name = "OnlyhavenBroken",
+        defaultWidth = 24.dp,
+        defaultHeight = 24.dp,
+        viewportWidth = 24f,
+        viewportHeight = 24f
+    ).apply {
+        path(
+            stroke = SolidColor(Color.Black),
+            strokeLineWidth = 1.5f,
+            strokeLineCap = StrokeCap.Round,
+            strokeLineJoin = StrokeJoin.Round,
+            strokeLineMiter = 10f
+        ) {
+            moveTo(8.25f, 14.25f)
+            curveTo(9.4926f, 14.25f, 10.5f, 13.2426f, 10.5f, 12f)
+            curveTo(10.5f, 10.7574f, 9.4926f, 9.75f, 8.25f, 9.75f)
+            curveTo(7.0074f, 9.75f, 6f, 10.7574f, 6f, 12f)
+            curveTo(6f, 13.2426f, 7.0074f, 14.25f, 8.25f, 14.25f)
+            close()
+        }
+        path(
+            stroke = SolidColor(Color.Black),
+            strokeLineWidth = 1.5f,
+            strokeLineCap = StrokeCap.Round,
+            strokeLineJoin = StrokeJoin.Round,
+            strokeLineMiter = 10f
+        ) {
+            moveTo(21.1338f, 4.5f)
+            lineTo(23.25f, 4.5f)
+            curveTo(22.62f, 7.275f, 20.4486f, 9.3948f, 16.68f, 10.125f)
+            curveTo(18.5856f, 10.6734f, 20.835f, 10.125f, 20.835f, 10.125f)
+            curveTo(20.308f, 12.426f, 18.8571f, 14.0328f, 16.7468f, 14.6807f)
+            moveTo(14.3136f, 16.4088f)
+            curveTo(12.9245f, 18.3253f, 10.6818f, 19.5013f, 8.25f, 19.5f)
+            lineTo(10.5f, 12.3486f)
+            curveTo(12.5605f, 5.8004f, 13.7263f, 4.6904f, 17.8341f, 4.5261f)
+            moveTo(13.1518f, 6.3235f)
+            curveTo(10.6472f, 4.1607f, 7.023f, 3.8962f, 4.2322f, 5.667f)
+            moveTo(1.9172f, 7.9812f)
+            curveTo(0.7857f, 9.7655f, 0.4302f, 11.9938f, 1.055f, 14.1171f)
+            curveTo(1.9941f, 17.3085f, 4.9233f, 19.5f, 8.25f, 19.5f)
+        }
+    }.build()
+}
+
+private val OnlyhavenSolidIcon: ImageVector by lazy {
+    ImageVector.Builder(
+        name = "OnlyhavenSolid",
+        defaultWidth = 24.dp,
+        defaultHeight = 24.dp,
+        viewportWidth = 24f,
+        viewportHeight = 24f
+    ).apply {
+        path(
+            fill = SolidColor(Color.Black),
+            fillAlpha = 0.8f
+        ) {
+            moveTo(8f, 4f)
+            arcTo(8f, 8f, 0f, true, false, 16f, 12f)
+            arcTo(8f, 8f, 0f, false, false, 8f, 4f)
+            close()
+            moveTo(8f, 14.4f)
+            arcTo(2.4f, 2.4f, 0f, true, true, 10.4f, 12f)
+            arcTo(2.3968f, 2.3968f, 0f, false, true, 8f, 14.4f)
+            close()
+        }
+        path(
+            fill = SolidColor(Color.Black)
+        ) {
+            moveTo(16.992f, 10f)
+            curveTo(19.0246f, 10.585f, 21.424f, 10f, 21.424f, 10f)
+            curveTo(20.7277f, 13.04f, 18.5197f, 14.944f, 15.3357f, 15.1757f)
+            arcTo(7.9827f, 7.9827f, 0f, false, true, 8f, 20f)
+            lineTo(10.4f, 12.3718f)
+            curveTo(12.8672f, 4.5312f, 14.1318f, 4f, 19.9827f, 4f)
+            lineTo(24f, 4f)
+            curveTo(23.328f, 6.96f, 21.0118f, 9.2211f, 16.992f, 10f)
+            close()
+        }
+    }.build()
+}
+
+/**
+ * Bare 24x24 Iconsax-style close (X) icons derived from Iconsax's CloseCircle cross geometry
+ * without a redundant outer circle, matching [BareCheckOutlineIcon] weight and Iconsax Broken's
+ * signature diagonal break.
+ */
+private val BareCloseOutlineIcon: ImageVector by lazy {
+    ImageVector.Builder(
+        name = "BareCloseOutline",
+        defaultWidth = 24.dp,
+        defaultHeight = 24.dp,
+        viewportWidth = 24f,
+        viewportHeight = 24f
+    ).apply {
+        path(
+            stroke = SolidColor(Color.Black),
+            strokeLineWidth = 1.9f,
+            strokeLineCap = StrokeCap.Round,
+            strokeLineJoin = StrokeJoin.Round
+        ) {
+            moveTo(6f, 6f)
+            lineTo(18f, 18f)
+            moveTo(18f, 6f)
+            lineTo(6f, 18f)
+        }
+    }.build()
+}
+
+private val BareCloseBrokenIcon: ImageVector by lazy {
+    ImageVector.Builder(
+        name = "BareCloseBroken",
+        defaultWidth = 24.dp,
+        defaultHeight = 24.dp,
+        viewportWidth = 24f,
+        viewportHeight = 24f
+    ).apply {
+        path(
+            stroke = SolidColor(Color.Black),
+            strokeLineWidth = 1.9f,
+            strokeLineCap = StrokeCap.Round,
+            strokeLineJoin = StrokeJoin.Round
+        ) {
+            moveTo(6f, 6f)
+            lineTo(18f, 18f)
+            moveTo(6f, 18f)
+            lineTo(12f, 12f)
+            moveTo(14.8f, 9.2f)
+            lineTo(18f, 6f)
+        }
+    }.build()
+}
+
+private val BareCloseSolidIcon: ImageVector by lazy {
+    ImageVector.Builder(
+        name = "BareCloseSolid",
+        defaultWidth = 24.dp,
+        defaultHeight = 24.dp,
+        viewportWidth = 24f,
+        viewportHeight = 24f
+    ).apply {
+        path(
+            stroke = SolidColor(Color.Black),
+            strokeLineWidth = 2.45f,
+            strokeLineCap = StrokeCap.Round,
+            strokeLineJoin = StrokeJoin.Round
+        ) {
+            moveTo(6f, 6f)
+            lineTo(18f, 18f)
+            moveTo(18f, 6f)
+            lineTo(6f, 18f)
+        }
+    }.build()
+}
+
+/**
+ * 24x24 Iconsax-proportioned Fire / Flame icons (1.5f rounded stroke for Outline & Broken,
+ * matching Bold silhouette with inner flame cutout for Solid) to align seamlessly with
+ * Iconsax navigation bar glyphs without pulling in the full icon package.
+ */
+private val FireOutlineIcon: ImageVector by lazy {
+    ImageVector.Builder(
+        name = "FireOutline",
+        defaultWidth = 24.dp,
+        defaultHeight = 24.dp,
+        viewportWidth = 24f,
+        viewportHeight = 24f
+    ).apply {
+        path(
+            stroke = SolidColor(Color.Black),
+            strokeLineWidth = 1.5f,
+            strokeLineCap = StrokeCap.Round,
+            strokeLineJoin = StrokeJoin.Round
+        ) {
+            moveTo(12.2f, 2.2f)
+            curveTo(13.3f, 5.0f, 15.4f, 6.8f, 17.0f, 8.8f)
+            curveTo(18.4f, 10.55f, 19.2f, 12.45f, 19.2f, 14.6f)
+            curveTo(19.2f, 18.58f, 15.98f, 21.8f, 12.0f, 21.8f)
+            curveTo(8.02f, 21.8f, 4.8f, 18.58f, 4.8f, 14.6f)
+            curveTo(4.8f, 11.9f, 5.6f, 9.6f, 6.9f, 8.2f)
+            curveTo(7.0f, 9.5f, 7.6f, 10.3f, 8.6f, 10.4f)
+            curveTo(8.7f, 6.6f, 10.2f, 3.8f, 12.2f, 2.2f)
+            close()
+        }
+        path(
+            stroke = SolidColor(Color.Black),
+            strokeLineWidth = 1.5f,
+            strokeLineCap = StrokeCap.Round,
+            strokeLineJoin = StrokeJoin.Round
+        ) {
+            moveTo(12.0f, 12.6f)
+            curveTo(13.5f, 13.9f, 14.5f, 15.1f, 14.5f, 16.4f)
+            curveTo(14.5f, 17.78f, 13.38f, 18.9f, 12.0f, 18.9f)
+            curveTo(10.62f, 18.9f, 9.5f, 17.78f, 9.5f, 16.4f)
+            curveTo(9.5f, 15.1f, 10.5f, 13.9f, 12.0f, 12.6f)
+            close()
+        }
+    }.build()
+}
+
+private val FireBrokenIcon: ImageVector by lazy {
+    ImageVector.Builder(
+        name = "FireBroken",
+        defaultWidth = 24.dp,
+        defaultHeight = 24.dp,
+        viewportWidth = 24f,
+        viewportHeight = 24f
+    ).apply {
+        path(
+            stroke = SolidColor(Color.Black),
+            strokeLineWidth = 1.5f,
+            strokeLineCap = StrokeCap.Round,
+            strokeLineJoin = StrokeJoin.Round
+        ) {
+            moveTo(18.38f, 10.98f)
+            curveTo(18.91f, 12.11f, 19.2f, 13.31f, 19.2f, 14.6f)
+            curveTo(19.2f, 18.58f, 15.98f, 21.8f, 12.0f, 21.8f)
+            curveTo(8.02f, 21.8f, 4.8f, 18.58f, 4.8f, 14.6f)
+            curveTo(4.8f, 11.9f, 5.6f, 9.6f, 6.9f, 8.2f)
+            curveTo(7.0f, 9.5f, 7.6f, 10.3f, 8.6f, 10.4f)
+            curveTo(8.7f, 6.6f, 10.2f, 3.8f, 12.2f, 2.2f)
+            curveTo(13.14f, 4.58f, 14.8f, 6.24f, 16.25f, 7.91f)
+        }
+        path(
+            stroke = SolidColor(Color.Black),
+            strokeLineWidth = 1.5f,
+            strokeLineCap = StrokeCap.Round,
+            strokeLineJoin = StrokeJoin.Round
+        ) {
+            moveTo(12.0f, 12.6f)
+            curveTo(13.5f, 13.9f, 14.5f, 15.1f, 14.5f, 16.4f)
+            curveTo(14.5f, 17.78f, 13.38f, 18.9f, 12.0f, 18.9f)
+            curveTo(10.62f, 18.9f, 9.5f, 17.78f, 9.5f, 16.4f)
+            curveTo(9.5f, 15.1f, 10.5f, 13.9f, 12.0f, 12.6f)
+            close()
+        }
+    }.build()
+}
+
+private val FireSolidIcon: ImageVector by lazy {
+    ImageVector.Builder(
+        name = "FireSolid",
+        defaultWidth = 24.dp,
+        defaultHeight = 24.dp,
+        viewportWidth = 24f,
+        viewportHeight = 24f
+    ).apply {
+        path(
+            fill = SolidColor(Color.Black),
+            pathFillType = PathFillType.EvenOdd
+        ) {
+            moveTo(12.2f, 2.2f)
+            curveTo(13.3f, 5.0f, 15.4f, 6.8f, 17.0f, 8.8f)
+            curveTo(18.4f, 10.55f, 19.2f, 12.45f, 19.2f, 14.6f)
+            curveTo(19.2f, 18.58f, 15.98f, 21.8f, 12.0f, 21.8f)
+            curveTo(8.02f, 21.8f, 4.8f, 18.58f, 4.8f, 14.6f)
+            curveTo(4.8f, 11.9f, 5.6f, 9.6f, 6.9f, 8.2f)
+            curveTo(7.0f, 9.5f, 7.6f, 10.3f, 8.6f, 10.4f)
+            curveTo(8.7f, 6.6f, 10.2f, 3.8f, 12.2f, 2.2f)
+            close()
+            moveTo(12.0f, 12.6f)
+            curveTo(13.5f, 13.9f, 14.5f, 15.1f, 14.5f, 16.4f)
+            curveTo(14.5f, 17.78f, 13.38f, 18.9f, 12.0f, 18.9f)
+            curveTo(10.62f, 18.9f, 9.5f, 17.78f, 9.5f, 16.4f)
+            curveTo(9.5f, 15.1f, 10.5f, 13.9f, 12.0f, 12.6f)
+            close()
         }
     }.build()
 }

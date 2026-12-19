@@ -32,6 +32,14 @@ import java.util.zip.GZIPInputStream
 import java.util.zip.GZIPOutputStream
 import kotlin.math.abs
 
+data class ManhwaProgressSnapshot(
+    val chapterUrl: String,
+    val chapterTitle: String = "",
+    val pageIndex: Int = 0,
+    val pageScrollOffset: Int = 0,
+    val updatedAtMs: Long = 0L
+)
+
 data class VaultUiPreferences(
     val javHideCompilations: Boolean = false,
     val javHideVr: Boolean = false,
@@ -47,12 +55,17 @@ data class VaultUiPreferences(
     val pawchiveSavedSortOption: String = "RECENTLY_ADDED",
     val kanimeSavedSortOption: String = "RECENTLY_SAVED",
     val manhwaSavedSortOption: String = "RECENTLY_SAVED",
+    val ekentaiSavedSortOption: String = "FAVORITED_TIME",
+    val onlyhavenPostGridColumns: Int = 3,
+    val pawchivePostGridColumns: Int = 3,
     val customPornhubCatalogues: List<CustomPornhubCatalogue> = emptyList(),
     val customXhamsterCatalogues: List<CustomXhamsterCatalogue> = emptyList(),
     val deletedCatalogIds: Set<String> = emptySet(),
     val perPornhubProfileSortModes: Map<String, String> = emptyMap(),
     val perXhamsterProfileSortModes: Map<String, String> = emptyMap(),
-    val perXhamsterProfileQualityFilters: Map<String, String> = emptyMap()
+    val perXhamsterProfileQualityFilters: Map<String, String> = emptyMap(),
+    val ekentaiReadingProgress: Map<String, Int> = emptyMap(),
+    val manhwaReadingProgress: Map<String, ManhwaProgressSnapshot> = emptyMap()
 )
 
 data class BackupBinaryEncodingResult(
@@ -137,8 +150,9 @@ data class DecodedBackupData(
 /**
  * Ultra-Compact URL-Only Backup Codec (v4, backward-compatible with v1/v2/v3):
  * 1. Strips all full image binaries, Base64 data URIs, and local content/file blobs — retains ONLY http(s) URLs.
- * 2. Omits the static built-in URL prefix table (~1.1 KB) from payloads while adding an optional
- *    data-driven dynamic prefix dictionary (`dup`) only for recurring non-built-in prefixes that save net bytes.
+ * 2. Retains the static built-in URL prefix table (`up`) for forward-compatibility with older app
+ *    versions while adding an optional data-driven dynamic prefix dictionary (`dup`) only for
+ *    recurring non-built-in prefixes that save net bytes.
  * 3. Deduplicates Watch History scenes matching Saved Catalog Scenes (`ref`), Onlyhaven/Pawchive creator
  *    metadata across posts (`cr` + `pcr`), and self-attachments (`@`) + inherited `pi`/`pa` fields.
  * 4. Preserves full metadata on custom/non-UUID scenes & history scenes, complete App Settings delta-encoding,
@@ -223,6 +237,128 @@ object CloudBackupCodec {
 
     private fun sanitizeFramingFloat(value: Float, defaultValue: Float, minVal: Float, maxVal: Float): Float {
         return if (value.isFinite()) value.coerceIn(minVal, maxVal) else defaultValue
+    }
+
+    /** Rounds floats to eliminate IEEE-754 noise (e.g. 0.6000000238418579 -> 0.6). */
+    private fun compactFloat(value: Float, decimals: Int = 3): Double {
+        if (!value.isFinite()) return 0.0
+        val factor = when (decimals) {
+            1 -> 10.0
+            2 -> 100.0
+            4 -> 10_000.0
+            else -> 1_000.0
+        }
+        return kotlin.math.round(value.toDouble() * factor) / factor
+    }
+
+    private val KNOWN_STUDIO_LOGO_KEYS = setOf(
+        "corner", "scale", "shadowIntensity", "shadowColorHex", "xPos", "yPos", "enabled", "circleBgColorHex"
+    )
+
+    private fun compactStudioLogoConfigsObject(rawJson: String): JSONObject? {
+        val clean = rawJson.trim()
+        if (clean.isEmpty() || clean == "{}") return null
+        return try {
+            val src = JSONObject(clean)
+            val out = JSONObject()
+            val sortedKeys = src.keys().asSequence().toList().sorted()
+            for (rawKey in sortedKeys) {
+                val item = src.optJSONObject(rawKey)
+                if (item == null) {
+                    src.opt(rawKey)?.let { out.put(rawKey, it) }
+                    continue
+                }
+                val itemKeys = item.keys().asSequence().toList()
+                val hasUnknownKeys = itemKeys.any { it !in KNOWN_STUDIO_LOGO_KEYS }
+                if (hasUnknownKeys) {
+                    val preserved = JSONObject()
+                    for (k in itemKeys.sorted()) {
+                        val v = item.opt(k)
+                        if (k == "shadowColorHex" && v is String && v.equals("#000000", ignoreCase = true)) continue
+                        if (v != null && v != JSONObject.NULL) preserved.put(k, v)
+                    }
+                    if (preserved.length() > 0) out.put(rawKey, preserved)
+                    continue
+                }
+                val normKey = com.example.data.local.entity.normalizeStudioConfigKey(rawKey)
+                if (normKey.isEmpty()) continue
+                val defCfg = com.example.data.local.entity.defaultStudioLogoConfigFor(normKey)
+                val corner = com.example.data.local.entity.StudioLogoCorner.fromName(
+                    item.optString("corner", defCfg.corner.name)
+                )
+                val scale = item.optDouble("scale", 1.0).toFloat().coerceIn(0.01f, 1.6f)
+                val shadow = item.optDouble("shadowIntensity", 0.45).toFloat().coerceIn(0f, 1f)
+                val enabled = item.optBoolean("enabled", true)
+                val circleBg = item.optString("circleBgColorHex", "").trim().takeIf { it.isNotEmpty() }
+                val rawX = if (item.has("xPos")) item.optDouble("xPos", corner.defaultX.toDouble()).toFloat().coerceIn(0f, 1f) else corner.defaultX
+                val rawY = if (item.has("yPos")) item.optDouble("yPos", corner.defaultY.toDouble()).toFloat().coerceIn(0f, 1f) else corner.defaultY
+                val xPos = when {
+                    corner == com.example.data.local.entity.StudioLogoCorner.BOTTOM_LEFT && abs(rawX - 0.04f) < 0.005f -> 0.0f
+                    corner == com.example.data.local.entity.StudioLogoCorner.TOP_LEFT && abs(rawX - 0.04f) < 0.005f -> 0.0f
+                    corner == com.example.data.local.entity.StudioLogoCorner.BOTTOM_RIGHT && abs(rawX - 0.96f) < 0.005f -> 1.0f
+                    corner == com.example.data.local.entity.StudioLogoCorner.TOP_RIGHT && abs(rawX - 0.96f) < 0.005f -> 1.0f
+                    else -> rawX
+                }
+                val yPos = when {
+                    corner == com.example.data.local.entity.StudioLogoCorner.BOTTOM_LEFT && abs(rawY - 0.92f) < 0.005f -> 1.0f
+                    corner == com.example.data.local.entity.StudioLogoCorner.BOTTOM_RIGHT && abs(rawY - 0.92f) < 0.005f -> 1.0f
+                    corner == com.example.data.local.entity.StudioLogoCorner.TOP_LEFT && abs(rawY - 0.08f) < 0.005f -> 0.0f
+                    corner == com.example.data.local.entity.StudioLogoCorner.TOP_RIGHT && abs(rawY - 0.08f) < 0.005f -> 0.0f
+                    else -> rawY
+                }
+                val compact = JSONObject()
+                if (corner != defCfg.corner) compact.put("corner", corner.name)
+                if (abs(scale - defCfg.scale) >= 0.005f) compact.put("scale", compactFloat(scale, 3))
+                if (abs(shadow - defCfg.shadowIntensity) >= 0.005f) compact.put("shadowIntensity", compactFloat(shadow, 3))
+                if (abs(xPos - corner.defaultX) >= 0.005f) compact.put("xPos", compactFloat(xPos, 3))
+                if (abs(yPos - corner.defaultY) >= 0.005f) compact.put("yPos", compactFloat(yPos, 3))
+                if (enabled != defCfg.enabled) compact.put("enabled", enabled)
+                if (circleBg != null) compact.put("circleBgColorHex", circleBg)
+                if (compact.length() > 0) {
+                    out.put(normKey, compact)
+                }
+            }
+            out.takeIf { it.length() > 0 }
+        } catch (_: Exception) {
+            null
+        }
+    }
+
+    private fun canonicalSortedJsonObject(rawJson: String, skipBlankStrings: Boolean = false): JSONObject? {
+        val clean = rawJson.trim()
+        if (clean.isEmpty() || clean == "{}") return null
+        return try {
+            val src = JSONObject(clean)
+            val out = JSONObject()
+            for (k in src.keys().asSequence().toList().sorted()) {
+                val ck = if (skipBlankStrings) k.trim() else k
+                if (skipBlankStrings && ck.isEmpty()) continue
+                val v = src.opt(k) ?: continue
+                if (v == JSONObject.NULL) continue
+                if (skipBlankStrings && v is String) {
+                    val cv = v.trim()
+                    if (cv.isEmpty()) continue
+                    out.put(ck, cv)
+                } else {
+                    out.put(ck, v)
+                }
+            }
+            out.takeIf { it.length() > 0 }
+        } catch (_: Exception) {
+            null
+        }
+    }
+
+    private fun putSortedStringMap(parent: JSONObject, key: String, map: Map<String, String>, defaultValue: String? = null) {
+        if (map.isEmpty()) return
+        val obj = JSONObject()
+        for (k in map.keys.sorted()) {
+            val v = map[k]?.trim().orEmpty()
+            if (k.isNotBlank() && v.isNotEmpty() && (defaultValue == null || v != defaultValue)) {
+                obj.put(k, v)
+            }
+        }
+        if (obj.length() > 0) parent.put(key, obj)
     }
 
     private fun hasDomainLikeFirstSegment(suffix: String): Boolean {
@@ -675,6 +811,9 @@ object CloudBackupCodec {
             collectUrl(it.profileUrl)
             collectUrl(it.avatarUrl)
         }
+        uiPrefs?.manhwaReadingProgress?.values?.forEach {
+            collectUrl(it.chapterUrl)
+        }
 
         val dynamicPrefixes = buildDynamicUrlPrefixes(candidateUrls)
         val prefixes = if (dynamicPrefixes.isEmpty()) COMMON_URL_PREFIXES else COMMON_URL_PREFIXES + dynamicPrefixes
@@ -699,7 +838,7 @@ object CloudBackupCodec {
                 val rawCover = l.coverImage.takeUnless { SexMexCoverCache.isTemporarySexMexCoverUrl(it) }
                 val cleanCover = sanitizeExternalUrl(rawCover, onStrip)
                 compressUrlToken(cleanCover, prefixes)?.let { obj.put("c", it) }
-                if (abs(l.coverOffset - 50f) > 0.01f) obj.put("co", l.coverOffset.toDouble())
+                if (abs(l.coverOffset - 50f) > 0.01f) obj.put("co", compactFloat(l.coverOffset, 2))
                 if (l.aspectRatio != "16:9" && l.aspectRatio.isNotBlank()) obj.put("ar", l.aspectRatio)
 
                 compressUrlToken(l.urlHD?.takeIf { it.isNotBlank() }, prefixes)?.let { obj.put("uh", it) }
@@ -759,9 +898,9 @@ object CloudBackupCodec {
                 val safePx = sanitizeFramingFloat(a.imagePositionX, 50f, 0f, 100f)
                 val safePy = sanitizeFramingFloat(a.imagePositionY, 0f, 0f, 100f)
                 val safePz = sanitizeFramingFloat(a.imageZoom, 1.0f, 1.0f, 3.0f)
-                if (abs(safePx - 50f) > 0.01f) obj.put("px", safePx.toDouble())
-                if (abs(safePy - 0f) > 0.01f) obj.put("py", safePy.toDouble())
-                if (abs(safePz - 1.0f) > 0.01f) obj.put("pz", safePz.toDouble())
+                if (abs(safePx - 50f) > 0.01f) obj.put("px", compactFloat(safePx, 2))
+                if (abs(safePy - 0f) > 0.01f) obj.put("py", compactFloat(safePy, 2))
+                if (abs(safePz - 1.0f) > 0.01f) obj.put("pz", compactFloat(safePz, 3))
                 compressUrlToken(a.instagramUrl?.takeIf { it.isNotBlank() }, prefixes)?.let { obj.put("ig", it) }
                 compressUrlToken(a.twitterUrl?.takeIf { it.isNotBlank() }, prefixes)?.let { obj.put("tw", it) }
                 compressUrlToken(a.onlyFansUrl?.takeIf { it.isNotBlank() }, prefixes)?.let { obj.put("of", it) }
@@ -949,7 +1088,8 @@ object CloudBackupCodec {
                             compressUrlToken(sanitizeExternalUrl(sc.studioUrl, onStrip), prefixes)?.let { obj.put("su", it) }
                             compressUrlToken(sanitizeExternalUrl(sc.studioLogo, onStrip), prefixes)?.let { obj.put("sl", it) }
                             if (sc.tagNames.isNotEmpty()) {
-                                obj.put("tg", JSONArray(sc.tagNames.filter { it.isNotBlank() }))
+                                val cleanTags = sc.tagNames.map { it.trim() }.filter { it.isNotEmpty() }.distinct()
+                                if (cleanTags.isNotEmpty()) obj.put("tg", JSONArray(cleanTags))
                             }
                         }
                         if (keepExtraFields && sc.sceneUrls.isNotEmpty()) {
@@ -1132,20 +1272,25 @@ object CloudBackupCodec {
         fun encodeOnlyhavenMediaItem(
             item: OnlyhavenMediaItem,
             parentPostId: String? = null,
-            parentPublishedAt: Long? = null
+            parentPublishedAt: Long? = null,
+            parentCaption: String? = null
         ): JSONObject {
             val mObj = JSONObject()
             mObj.put("i", item.id)
             if (item.sha256.isNotBlank()) mObj.put("sh", item.sha256)
             if (item.kind.isNotBlank() && item.kind != "image") mObj.put("k", item.kind)
-            if (item.mimeType.isNotBlank() && item.mimeType != "image/jpeg") mObj.put("mt", item.mimeType)
+            val defaultMimeForKind = if (item.kind == "video") "video/mp4" else "image/jpeg"
+            if (item.mimeType.isNotBlank() && item.mimeType != defaultMimeForKind) mObj.put("mt", item.mimeType)
             if (item.originalFilename.isNotBlank()) mObj.put("fn", item.originalFilename)
             if (item.width > 0) mObj.put("w", item.width)
             if (item.height > 0) mObj.put("h", item.height)
             item.durationMs?.takeIf { it > 0L }?.let { mObj.put("dur", it) }
             compressUrlToken(sanitizeExternalUrl(item.thumbnailUrl, onStrip), prefixes)?.let { mObj.put("th", it) }
             compressUrlToken(sanitizeExternalUrl(item.originalUrl, onStrip), prefixes)?.let { mObj.put("ou", it) }
-            item.postCaption?.takeIf { it.isNotBlank() }?.let { mObj.put("cap", it) }
+            val cleanCap = item.postCaption?.takeIf { it.isNotBlank() }
+            if (cleanCap != null && (parentCaption == null || cleanCap != parentCaption)) {
+                mObj.put("cap", cleanCap)
+            }
             if (parentPostId == null) {
                 if (item.postId.isNotBlank() && item.postId != item.id) mObj.put("pi", item.postId)
                 if (item.publishedAt > 0L) mObj.put("pa", item.publishedAt)
@@ -1169,7 +1314,8 @@ object CloudBackupCodec {
                             encodeOnlyhavenMediaItem(
                                 item = att,
                                 parentPostId = currentPostId,
-                                parentPublishedAt = item.publishedAt
+                                parentPublishedAt = item.publishedAt,
+                                parentCaption = cleanCap
                             )
                         )
                     }
@@ -1282,30 +1428,42 @@ object CloudBackupCodec {
             if (settings.enableStudioFilter != def.enableStudioFilter) stObj.put("sf", settings.enableStudioFilter)
             if (settings.blockMalePerformers != def.blockMalePerformers) stObj.put("bm", settings.blockMalePerformers)
             if (settings.hideStashCompilations != def.hideStashCompilations) stObj.put("hsc", settings.hideStashCompilations)
-            if (settings.blockedStudioNames.isNotEmpty()) stObj.put("bsn", JSONArray(settings.blockedStudioNames))
-            if (settings.blockedStudioIds.isNotEmpty()) stObj.put("bsi", JSONArray(settings.blockedStudioIds))
+            val cleanCompKeywords = com.example.data.util.CompilationFilterPolicy.sanitizeKeywords(settings.compilationExcludedKeywords)
+            if (!com.example.data.util.CompilationFilterPolicy.isDefaultKeywords(cleanCompKeywords)) {
+                stObj.put("hck", JSONArray(cleanCompKeywords))
+            }
+            if (settings.blockedStudioNames.isNotEmpty()) stObj.put("bsn", JSONArray(settings.blockedStudioNames.map { it.trim() }.filter { it.isNotEmpty() }.distinct().sorted()))
+            if (settings.blockedStudioIds.isNotEmpty()) stObj.put("bsi", JSONArray(settings.blockedStudioIds.map { it.trim() }.filter { it.isNotEmpty() }.distinct().sorted()))
             if (settings.navBarHeightDp != def.navBarHeightDp) stObj.put("nh", settings.navBarHeightDp)
-            if (abs(settings.navBarTransparency - def.navBarTransparency) > 0.01f) stObj.put("nt", settings.navBarTransparency.toDouble())
+            if (abs(settings.navBarTransparency - def.navBarTransparency) > 0.01f) stObj.put("nt", compactFloat(settings.navBarTransparency, 2))
             if (settings.navBarBlurDp != def.navBarBlurDp) stObj.put("nb", settings.navBarBlurDp)
             if (settings.navBarActiveTabBlurDp != def.navBarActiveTabBlurDp) stObj.put("nab", settings.navBarActiveTabBlurDp)
-            if (abs(settings.navBarActiveTabIntensity - def.navBarActiveTabIntensity) > 0.01f) stObj.put("nai", settings.navBarActiveTabIntensity.toDouble())
+            if (abs(settings.navBarActiveTabIntensity - def.navBarActiveTabIntensity) > 0.01f) stObj.put("nai", compactFloat(settings.navBarActiveTabIntensity, 2))
             val normalizedNavBarStyle = com.example.data.local.entity.NavBarStyle.fromId(settings.navBarStyle).id
             if (normalizedNavBarStyle != def.navBarStyle) stObj.put("nbs", normalizedNavBarStyle)
             if (settings.catalogOrder.isNotEmpty()) stObj.put("co", JSONArray(settings.catalogOrder))
-            if (settings.disabledCatalogIds.isNotEmpty()) stObj.put("dc", JSONArray(settings.disabledCatalogIds))
-            stObj.put("ll", settings.logoOnLandscape)
+            if (settings.disabledCatalogIds.isNotEmpty()) stObj.put("dc", JSONArray(settings.disabledCatalogIds.map { it.trim() }.filter { it.isNotEmpty() }.distinct().sorted()))
+            if (settings.logoOnLandscape != def.logoOnLandscape) stObj.put("ll", settings.logoOnLandscape)
             if (settings.javstashLogoOnLandscape != def.javstashLogoOnLandscape) stObj.put("jll", settings.javstashLogoOnLandscape)
-            stObj.put("lod", settings.logoOnDetails)
-            stObj.put("sdb", settings.showSceneDurationBadge)
+            if (settings.logoOnDetails != def.logoOnDetails) stObj.put("lod", settings.logoOnDetails)
+            if (settings.showSceneDurationBadge != def.showSceneDurationBadge) stObj.put("sdb", settings.showSceneDurationBadge)
             if (settings.blurCovers != def.blurCovers) stObj.put("bc", settings.blurCovers)
             if (settings.defaultAspectRatio != def.defaultAspectRatio) stObj.put("dar", settings.defaultAspectRatio)
             if (settings.transitionStyle != def.transitionStyle) stObj.put("ts", settings.transitionStyle)
             val cleanSlc = settings.studioLogoConfigsJson.trim().ifBlank { "{}" }
             if (cleanSlc != def.studioLogoConfigsJson && cleanSlc != "{}") {
-                stObj.put("slc", cleanSlc)
+                val compactSlc = compactStudioLogoConfigsObject(cleanSlc)
+                if (compactSlc != null) {
+                    stObj.put("slc", compactSlc)
+                } else {
+                    val parsed = runCatching { JSONObject(cleanSlc) }.getOrNull()
+                    if (parsed == null) stObj.put("slc", cleanSlc)
+                }
             }
-            if (settings.cardDepthConfigJson.isNotBlank() && settings.cardDepthConfigJson != "{}") {
-                stObj.put("cdc", settings.cardDepthConfigJson)
+            val cleanCdc = settings.cardDepthConfigJson.trim().ifBlank { "{}" }
+            if (cleanCdc != def.cardDepthConfigJson && cleanCdc != "{}") {
+                val compactCdc = canonicalSortedJsonObject(cleanCdc)
+                if (compactCdc != null) stObj.put("cdc", compactCdc) else stObj.put("cdc", cleanCdc)
             }
             if (settings.edgeEffectEnabled != def.edgeEffectEnabled) stObj.put("ee", settings.edgeEffectEnabled)
             if (settings.showKanimeCatalogIcons != def.showKanimeCatalogIcons) stObj.put("kci", settings.showKanimeCatalogIcons)
@@ -1315,10 +1473,12 @@ object CloudBackupCodec {
             if (settings.hideHomeCatalogSortLabels != def.hideHomeCatalogSortLabels) stObj.put("hhsl", settings.hideHomeCatalogSortLabels)
             val cleanCcn = settings.customCatalogNamesJson.trim().ifBlank { "{}" }
             if (cleanCcn != def.customCatalogNamesJson && cleanCcn != "{}") {
-                stObj.put("ccn", cleanCcn)
+                val compactCcn = canonicalSortedJsonObject(cleanCcn, skipBlankStrings = true)
+                if (compactCcn != null) stObj.put("ccn", compactCcn) else stObj.put("ccn", cleanCcn)
             }
             if (settings.heroModeEnabled != def.heroModeEnabled) stObj.put("hme", settings.heroModeEnabled)
-            if (settings.heroDisplayStyle != def.heroDisplayStyle) stObj.put("hds", settings.heroDisplayStyle)
+            val normalizedHeroStyle = com.example.data.local.entity.HeroDisplayStyle.fromId(settings.heroDisplayStyle).id
+            if (normalizedHeroStyle != def.heroDisplayStyle) stObj.put("hds", normalizedHeroStyle)
             if (settings.heroCatalogIds.isNotEmpty()) stObj.put("hci", JSONArray(settings.heroCatalogIds))
             if (settings.betaTestPrivacy != def.betaTestPrivacy) stObj.put("bp", settings.betaTestPrivacy)
             if (settings.torboxApiKey.isNotBlank() && settings.torboxApiKey != def.torboxApiKey) stObj.put("tk", settings.torboxApiKey)
@@ -1351,15 +1511,7 @@ object CloudBackupCodec {
             if (uiPrefs.studioSceneSortMode != defUi.studioSceneSortMode && uiPrefs.studioSceneSortMode.isNotBlank()) {
                 upfObj.put("sss", uiPrefs.studioSceneSortMode)
             }
-            if (uiPrefs.perEntitySceneSortModes.isNotEmpty()) {
-                val pesObj = JSONObject()
-                for ((k, v) in uiPrefs.perEntitySceneSortModes) {
-                    if (k.isNotBlank() && v.isNotBlank() && v != "RELEASE_DATE") {
-                        pesObj.put(k, v)
-                    }
-                }
-                if (pesObj.length() > 0) upfObj.put("pes", pesObj)
-            }
+            putSortedStringMap(upfObj, "pes", uiPrefs.perEntitySceneSortModes, defaultValue = "RELEASE_DATE")
             if (uiPrefs.vaultSortMode != defUi.vaultSortMode && uiPrefs.vaultSortMode.isNotBlank()) {
                 upfObj.put("vsm", uiPrefs.vaultSortMode)
             }
@@ -1377,6 +1529,17 @@ object CloudBackupCodec {
             }
             if (uiPrefs.manhwaSavedSortOption != defUi.manhwaSavedSortOption && uiPrefs.manhwaSavedSortOption.isNotBlank()) {
                 upfObj.put("mss", uiPrefs.manhwaSavedSortOption)
+            }
+            if (uiPrefs.ekentaiSavedSortOption != defUi.ekentaiSavedSortOption && uiPrefs.ekentaiSavedSortOption.isNotBlank()) {
+                upfObj.put("ess", uiPrefs.ekentaiSavedSortOption)
+            }
+            val safeOhCols = uiPrefs.onlyhavenPostGridColumns.coerceIn(2, 4)
+            if (safeOhCols != defUi.onlyhavenPostGridColumns) {
+                upfObj.put("ohg", safeOhCols)
+            }
+            val safePwCols = uiPrefs.pawchivePostGridColumns.coerceIn(2, 4)
+            if (safePwCols != defUi.pawchivePostGridColumns) {
+                upfObj.put("pwg", safePwCols)
             }
             if (uiPrefs.customPornhubCatalogues.isNotEmpty()) {
                 val phcArr = JSONArray()
@@ -1411,35 +1574,38 @@ object CloudBackupCodec {
                 if (xhcArr.length() > 0) upfObj.put("xhc", xhcArr)
             }
             if (uiPrefs.deletedCatalogIds.isNotEmpty()) {
-                val cleanDeleted = uiPrefs.deletedCatalogIds.map { it.trim() }.filter { it.isNotEmpty() }.sorted()
+                val cleanDeleted = uiPrefs.deletedCatalogIds.map { it.trim() }.filter { it.isNotEmpty() }.distinct().sorted()
                 if (cleanDeleted.isNotEmpty()) upfObj.put("dci", JSONArray(cleanDeleted))
             }
-            if (uiPrefs.perPornhubProfileSortModes.isNotEmpty()) {
-                val ppsObj = JSONObject()
-                for ((k, v) in uiPrefs.perPornhubProfileSortModes) {
-                    if (k.isNotBlank() && v.isNotBlank() && v != "MOST_RECENT") {
-                        ppsObj.put(k, v)
+            putSortedStringMap(upfObj, "pps", uiPrefs.perPornhubProfileSortModes, defaultValue = "MOST_RECENT")
+            putSortedStringMap(upfObj, "xps", uiPrefs.perXhamsterProfileSortModes, defaultValue = "NEWEST")
+            putSortedStringMap(upfObj, "xpq", uiPrefs.perXhamsterProfileQualityFilters, defaultValue = "ALL")
+            if (uiPrefs.ekentaiReadingProgress.isNotEmpty()) {
+                val ekpObj = JSONObject()
+                for (k in uiPrefs.ekentaiReadingProgress.keys.sorted()) {
+                    val page = uiPrefs.ekentaiReadingProgress[k] ?: 0
+                    if (k.isNotBlank() && page > 0) {
+                        ekpObj.put(k, page)
                     }
                 }
-                if (ppsObj.length() > 0) upfObj.put("pps", ppsObj)
+                if (ekpObj.length() > 0) upfObj.put("ekp", ekpObj)
             }
-            if (uiPrefs.perXhamsterProfileSortModes.isNotEmpty()) {
-                val xpsObj = JSONObject()
-                for ((k, v) in uiPrefs.perXhamsterProfileSortModes) {
-                    if (k.isNotBlank() && v.isNotBlank() && v != "NEWEST") {
-                        xpsObj.put(k, v)
+            if (uiPrefs.manhwaReadingProgress.isNotEmpty()) {
+                val mwpObj = JSONObject()
+                for (k in uiPrefs.manhwaReadingProgress.keys.sorted()) {
+                    val prog = uiPrefs.manhwaReadingProgress[k] ?: continue
+                    val cleanUrl = sanitizeExternalUrl(prog.chapterUrl, onStrip) ?: continue
+                    val compressedUrl = compressUrlToken(cleanUrl, prefixes) ?: cleanUrl
+                    val arr = JSONArray().apply {
+                        put(compressedUrl)
+                        put(prog.chapterTitle.trim())
+                        put(prog.pageIndex.coerceAtLeast(0))
+                        put(prog.pageScrollOffset.coerceAtLeast(0))
+                        put(prog.updatedAtMs.coerceAtLeast(0L))
                     }
+                    mwpObj.put(k, arr)
                 }
-                if (xpsObj.length() > 0) upfObj.put("xps", xpsObj)
-            }
-            if (uiPrefs.perXhamsterProfileQualityFilters.isNotEmpty()) {
-                val xpqObj = JSONObject()
-                for ((k, v) in uiPrefs.perXhamsterProfileQualityFilters) {
-                    if (k.isNotBlank() && v.isNotBlank() && v != "ALL") {
-                        xpqObj.put(k, v)
-                    }
-                }
-                if (xpqObj.length() > 0) upfObj.put("xpq", xpqObj)
+                if (mwpObj.length() > 0) upfObj.put("mwp", mwpObj)
             }
             if (upfObj.length() > 0) {
                 compactRoot.put("upf", upfObj)
@@ -2170,7 +2336,8 @@ object CloudBackupCodec {
         fun decodeOnlyhavenMediaItem(
             mObj: JSONObject,
             inheritedPostId: String? = null,
-            inheritedPublishedAt: Long? = null
+            inheritedPublishedAt: Long? = null,
+            inheritedCaption: String? = null
         ): OnlyhavenMediaItem {
             val itemId = mObj.optString("i", "")
             val resolvedPostId = mObj.optString("pi", inheritedPostId ?: itemId).ifBlank { inheritedPostId ?: itemId }
@@ -2178,13 +2345,14 @@ object CloudBackupCodec {
             val durationMs = mObj.optLong("dur", -1L).takeIf { it > 0L }
             val sha = mObj.optString("sh", "")
             val kind = mObj.optString("k", "image").ifBlank { "image" }
-            val mimeType = mObj.optString("mt", "image/jpeg").ifBlank { "image/jpeg" }
+            val defaultMime = if (kind == "video") "video/mp4" else "image/jpeg"
+            val mimeType = mObj.optString("mt", defaultMime).ifBlank { defaultMime }
             val origFilename = mObj.optString("fn", "")
             val width = mObj.optInt("w", 0)
             val height = mObj.optInt("h", 0)
             val thumb = readUrl(mObj.optString("th", "")) ?: ""
             val origUrl = readUrl(mObj.optString("ou", "")) ?: ""
-            val caption = mObj.optString("cap").takeIf { it.isNotBlank() }
+            val caption = mObj.optString("cap").takeIf { it.isNotBlank() } ?: inheritedCaption
 
             val baseItem = OnlyhavenMediaItem(
                 id = itemId,
@@ -2213,7 +2381,8 @@ object CloudBackupCodec {
                             decodeOnlyhavenMediaItem(
                                 mObj = childObj,
                                 inheritedPostId = childPostId,
-                                inheritedPublishedAt = resolvedPublishedAt
+                                inheritedPublishedAt = resolvedPublishedAt,
+                                inheritedCaption = caption
                             )
                         )
                     } else if (attArr.optString(j, "") == "@") {
@@ -2345,6 +2514,11 @@ object CloudBackupCodec {
                 enableStudioFilter = if (stObj.has("sf")) stObj.optBoolean("sf", base.enableStudioFilter) else base.enableStudioFilter,
                 blockMalePerformers = if (stObj.has("bm")) stObj.optBoolean("bm", base.blockMalePerformers) else base.blockMalePerformers,
                 hideStashCompilations = if (stObj.has("hsc")) stObj.optBoolean("hsc", base.hideStashCompilations) else base.hideStashCompilations,
+                compilationExcludedKeywords = if (stObj.has("hck")) {
+                    com.example.data.util.CompilationFilterPolicy.sanitizeKeywords(readStringList(stObj.optJSONArray("hck")))
+                } else {
+                    base.compilationExcludedKeywords
+                },
                 blockedStudioNames = if (stObj.has("bsn")) readStringList(stObj.optJSONArray("bsn")) else base.blockedStudioNames,
                 blockedStudioIds = if (stObj.has("bsi")) readStringList(stObj.optJSONArray("bsi")) else base.blockedStudioIds,
                 navBarHeightDp = stObj.optInt("nh", base.navBarHeightDp),
@@ -2369,11 +2543,17 @@ object CloudBackupCodec {
                 defaultAspectRatio = stObj.optString("dar", base.defaultAspectRatio).ifBlank { base.defaultAspectRatio },
                 transitionStyle = if (stObj.has("ts")) stObj.optInt("ts", base.transitionStyle) else base.transitionStyle,
                 studioLogoConfigsJson = if (stObj.has("slc")) {
-                    stObj.optString("slc", "{}").trim().ifBlank { "{}" }
+                    stObj.optJSONObject("slc")?.toString()
+                        ?: stObj.optString("slc", "{}").trim().ifBlank { "{}" }
                 } else {
                     base.studioLogoConfigsJson
                 },
-                cardDepthConfigJson = stObj.optString("cdc", base.cardDepthConfigJson).ifBlank { base.cardDepthConfigJson },
+                cardDepthConfigJson = if (stObj.has("cdc")) {
+                    stObj.optJSONObject("cdc")?.toString()
+                        ?: stObj.optString("cdc", base.cardDepthConfigJson).trim().ifBlank { base.cardDepthConfigJson }
+                } else {
+                    base.cardDepthConfigJson
+                },
                 edgeEffectEnabled = if (stObj.has("ee")) stObj.optBoolean("ee", base.edgeEffectEnabled) else base.edgeEffectEnabled,
                 showKanimeCatalogIcons = if (stObj.has("kci")) stObj.optBoolean("kci", base.showKanimeCatalogIcons) else base.showKanimeCatalogIcons,
                 showSavedPerformerHeartBadge = if (stObj.has("sphb")) stObj.optBoolean("sphb", base.showSavedPerformerHeartBadge) else base.showSavedPerformerHeartBadge,
@@ -2381,7 +2561,8 @@ object CloudBackupCodec {
                 showHeaderIconCircles = if (stObj.has("hic")) stObj.optBoolean("hic", base.showHeaderIconCircles) else base.showHeaderIconCircles,
                 hideHomeCatalogSortLabels = if (stObj.has("hhsl")) stObj.optBoolean("hhsl", base.hideHomeCatalogSortLabels) else base.hideHomeCatalogSortLabels,
                 customCatalogNamesJson = if (stObj.has("ccn")) {
-                    stObj.optString("ccn", "{}").trim().ifBlank { "{}" }
+                    stObj.optJSONObject("ccn")?.toString()
+                        ?: stObj.optString("ccn", "{}").trim().ifBlank { "{}" }
                 } else {
                     base.customCatalogNamesJson
                 },
@@ -2470,6 +2651,45 @@ object CloudBackupCodec {
                 }
                 return map
             }
+            val ekpMap = LinkedHashMap<String, Int>()
+            upfObj.optJSONObject("ekp")?.let { ekpObj ->
+                val keys = ekpObj.keys()
+                while (keys.hasNext()) {
+                    val k = keys.next()
+                    val page = ekpObj.optInt(k, 0).coerceAtLeast(0)
+                    if (k.isNotBlank() && page > 0) ekpMap[k] = page
+                }
+            }
+            val mwpMap = LinkedHashMap<String, ManhwaProgressSnapshot>()
+            upfObj.optJSONObject("mwp")?.let { mwpObj ->
+                val keys = mwpObj.keys()
+                while (keys.hasNext()) {
+                    val k = keys.next()
+                    if (k.isBlank()) continue
+                    val arr = mwpObj.optJSONArray(k)
+                    if (arr != null && arr.length() >= 1) {
+                        val url = readUrl(arr.optString(0, "")) ?: continue
+                        mwpMap[k] = ManhwaProgressSnapshot(
+                            chapterUrl = url,
+                            chapterTitle = if (arr.length() >= 2) arr.optString(1, "").trim() else "",
+                            pageIndex = if (arr.length() >= 3) arr.optInt(2, 0).coerceAtLeast(0) else 0,
+                            pageScrollOffset = if (arr.length() >= 4) arr.optInt(3, 0).coerceAtLeast(0) else 0,
+                            updatedAtMs = if (arr.length() >= 5) arr.optLong(4, 0L).coerceAtLeast(0L) else 0L
+                        )
+                    } else {
+                        mwpObj.optJSONObject(k)?.let { entry ->
+                            val url = readUrl(entry.optString("chapterUrl", "")) ?: continue
+                            mwpMap[k] = ManhwaProgressSnapshot(
+                                chapterUrl = url,
+                                chapterTitle = entry.optString("chapterTitle", "").trim(),
+                                pageIndex = entry.optInt("pageIndex", 0).coerceAtLeast(0),
+                                pageScrollOffset = entry.optInt("pageScrollOffset", 0).coerceAtLeast(0),
+                                updatedAtMs = entry.optLong("updatedAtMs", 0L).coerceAtLeast(0L)
+                            )
+                        }
+                    }
+                }
+            }
             VaultUiPreferences(
                 javHideCompilations = upfObj.optBoolean("jhc", defUi.javHideCompilations),
                 javHideVr = upfObj.optBoolean("jhv", defUi.javHideVr),
@@ -2485,12 +2705,17 @@ object CloudBackupCodec {
                 pawchiveSavedSortOption = upfObj.optString("pss", defUi.pawchiveSavedSortOption).ifBlank { defUi.pawchiveSavedSortOption },
                 kanimeSavedSortOption = upfObj.optString("kss", defUi.kanimeSavedSortOption).ifBlank { defUi.kanimeSavedSortOption },
                 manhwaSavedSortOption = upfObj.optString("mss", defUi.manhwaSavedSortOption).ifBlank { defUi.manhwaSavedSortOption },
+                ekentaiSavedSortOption = upfObj.optString("ess", defUi.ekentaiSavedSortOption).ifBlank { defUi.ekentaiSavedSortOption },
+                onlyhavenPostGridColumns = upfObj.optInt("ohg", defUi.onlyhavenPostGridColumns).coerceIn(2, 4),
+                pawchivePostGridColumns = upfObj.optInt("pwg", defUi.pawchivePostGridColumns).coerceIn(2, 4),
                 customPornhubCatalogues = phcList.distinctBy { it.id.lowercase() },
                 customXhamsterCatalogues = xhcList.distinctBy { it.id.lowercase() },
                 deletedCatalogIds = deletedCatalogIdsSet,
                 perPornhubProfileSortModes = readStringMap(upfObj.optJSONObject("pps")),
                 perXhamsterProfileSortModes = readStringMap(upfObj.optJSONObject("xps")),
-                perXhamsterProfileQualityFilters = readStringMap(upfObj.optJSONObject("xpq"))
+                perXhamsterProfileQualityFilters = readStringMap(upfObj.optJSONObject("xpq")),
+                ekentaiReadingProgress = ekpMap,
+                manhwaReadingProgress = mwpMap
             )
         }
 

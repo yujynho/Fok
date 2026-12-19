@@ -272,21 +272,10 @@ fun ActorDetailsDialog(
                                         modifier = Modifier.size(18.dp)
                                     )
                                 }
-                                Box(
-                                    contentAlignment = Alignment.Center,
-                                    modifier = Modifier
-                                        .size(36.dp)
-                                        .clip(CircleShape)
-                                        .background(settingsColors.buttonContainer)
-                                        .clickable(role = Role.Button, onClick = onDismiss)
-                                ) {
-                                    Icon(
-                                        imageVector = appIcon(AppIconRole.CANCEL_CLOSE),
-                                        contentDescription = "Close",
-                                        tint = settingsColors.textPrimary,
-                                        modifier = Modifier.size(16.dp)
-                                    )
-                                }
+                                SettingsBottomSheetCloseButton(
+                                    onClick = onDismiss,
+                                    colors = settingsColors
+                                )
                             }
                         },
                         showCloseButton = false,

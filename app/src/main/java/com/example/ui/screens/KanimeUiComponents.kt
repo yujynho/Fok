@@ -709,7 +709,7 @@ internal fun KanimeCleanPosterCard(
                         .size(22.dp)
                         .graphicsLayer { alpha = badgeAlpha }
                         .clip(CircleShape)
-                        .background(Color.Black.copy(alpha = 0.62f)),
+                        .background(Color.Black),
                     contentAlignment = Alignment.Center
                 ) {
                     Icon(

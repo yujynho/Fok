@@ -53,7 +53,7 @@ fun BoxScope.SavedSceneBookmarkBadge(
             .graphicsLayer { alpha = effectiveAlpha }
             .size(badgeSize)
             .clip(CircleShape)
-            .background(Color.Black.copy(alpha = 0.64f))
+            .background(Color.Black)
             .border(
                 width = borderWidth,
                 color = Color.White.copy(alpha = 0.22f),

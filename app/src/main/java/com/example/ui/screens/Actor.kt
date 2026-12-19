@@ -126,7 +126,21 @@ fun ActorScreen(
     val hideJavCompilations by viewModel.hideJavCompilations.collectAsStateWithLifecycle()
     val hideJavVr by viewModel.hideJavVr.collectAsStateWithLifecycle()
     val effectiveHideCompilations = isJavStash && hideJavCompilations
-    val effectiveHideStashCompilations = !isJavStash && !isPornhubMode && settings.hideStashCompilations
+    val compilationExcludedKeywords = remember(settings.compilationExcludedKeywords) {
+        com.example.data.util.CompilationFilterPolicy.sanitizeKeywords(settings.compilationExcludedKeywords)
+    }
+    val effectiveHideStashCompilations = !isJavStash && !isPornhubMode &&
+        com.example.data.util.CompilationFilterPolicy.isEffectivelyEnabled(
+            settings.hideStashCompilations,
+            compilationExcludedKeywords
+        )
+    val currentStashCompilationSignature = remember(effectiveHideStashCompilations, compilationExcludedKeywords) {
+        if (effectiveHideStashCompilations) {
+            com.example.data.util.CompilationFilterPolicy.buildSignature(true, compilationExcludedKeywords)
+        } else {
+            "0"
+        }
+    }
     val effectiveHideVr = isJavStash && hideJavVr
     val effectiveHideUpcoming = settings.hideUpcomingJavScenes
 
@@ -228,10 +242,10 @@ fun ActorScreen(
     }
     var scenes by remember(actorCacheKey) {
         mutableStateOf(
-            (initialCache?.scenes ?: emptyList()).filterNot { scene ->
+            (initialCache?.let { it.rawScenes.ifEmpty { it.scenes } } ?: emptyList()).filterNot { scene ->
                 viewModel.isStudioBlocked(scene.studioId, scene.studioName, settings) ||
                     viewModel.isStudioBlocked(scene.parentStudioId, scene.parentStudioName, settings) ||
-                    (effectiveHideStashCompilations && StashDbApiService.isStashDbCompilationTitleScene(scene))
+                    (effectiveHideStashCompilations && StashDbApiService.isStashDbCompilationTitleScene(scene, compilationExcludedKeywords))
             }
         )
     }
@@ -284,6 +298,7 @@ fun ActorScreen(
         settings.blockMalePerformers,
         effectiveHideCompilations,
         effectiveHideStashCompilations,
+        currentStashCompilationSignature,
         effectiveHideVr,
         effectiveHideUpcoming,
         currentStudioFilterSignature
@@ -355,6 +370,7 @@ fun ActorScreen(
                         blockMalePerformers = settings.blockMalePerformers,
                         hideCompilations = false,
                         hideStashCompilations = effectiveHideStashCompilations,
+                        stashCompilationFilterSignature = currentStashCompilationSignature,
                         hideVr = false,
                         hideUpcoming = effectiveHideUpcoming,
                         studioFilterSignature = currentStudioFilterSignature,
@@ -462,7 +478,7 @@ fun ActorScreen(
                         val fetched = rawFetched.filterNot { scene ->
                             viewModel.isStudioBlocked(scene.studioId, scene.studioName, settings) ||
                                 viewModel.isStudioBlocked(scene.parentStudioId, scene.parentStudioName, settings) ||
-                                (effectiveHideStashCompilations && StashDbApiService.isStashDbCompilationTitleScene(scene))
+                                (effectiveHideStashCompilations && StashDbApiService.isStashDbCompilationTitleScene(scene, compilationExcludedKeywords))
                         }
                         val beforeIds = if (append || extraPagesFetched > 0) {
                             accumulatedScenes.mapTo(HashSet(accumulatedScenes.size)) { it.id }
@@ -509,6 +525,7 @@ fun ActorScreen(
                                 blockMalePerformers = settings.blockMalePerformers,
                                 hideCompilations = effectiveHideCompilations,
                                 hideStashCompilations = effectiveHideStashCompilations,
+                                stashCompilationFilterSignature = currentStashCompilationSignature,
                                 hideVr = effectiveHideVr,
                                 hideUpcoming = effectiveHideUpcoming,
                                 studioFilterSignature = currentStudioFilterSignature,
@@ -525,7 +542,7 @@ fun ActorScreen(
                                 scene.parentStudioName?.contains(localStudioQuery, ignoreCase = true) == true ||
                                 scene.title.contains(localStudioQuery, ignoreCase = true)
                             val matchesComp = !effectiveHideCompilations || !StashDbApiService.isCompilationScene(scene)
-                            val matchesStashComp = !effectiveHideStashCompilations || !StashDbApiService.isStashDbCompilationTitleScene(scene)
+                            val matchesStashComp = !effectiveHideStashCompilations || !StashDbApiService.isStashDbCompilationTitleScene(scene, compilationExcludedKeywords)
                             val matchesVr = !effectiveHideVr || !StashDbApiService.isVrScene(scene)
                             val matchesUpcoming = !effectiveHideUpcoming || !com.example.data.util.SceneReleasePolicy.isUpcomingScene(scene)
                             matchesStudio && matchesComp && matchesStashComp && matchesVr && matchesUpcoming
@@ -594,13 +611,18 @@ fun ActorScreen(
         }
     }
 
-    LaunchedEffect(actorCacheKey, currentStudioFilterSignature, effectiveHideStashCompilations) {
+    LaunchedEffect(
+        actorCacheKey,
+        currentStudioFilterSignature,
+        effectiveHideStashCompilations,
+        currentStashCompilationSignature
+    ) {
         val base = rawScenes.ifEmpty { scenes }
         if (base.isNotEmpty()) {
             val filtered = base.filterNot { scene ->
                 viewModel.isStudioBlocked(scene.studioId, scene.studioName, settings) ||
                     viewModel.isStudioBlocked(scene.parentStudioId, scene.parentStudioName, settings) ||
-                    (effectiveHideStashCompilations && StashDbApiService.isStashDbCompilationTitleScene(scene))
+                    (effectiveHideStashCompilations && StashDbApiService.isStashDbCompilationTitleScene(scene, compilationExcludedKeywords))
             }
             if (filtered != scenes) {
                 scenes = filtered
@@ -617,6 +639,7 @@ fun ActorScreen(
         settings.blockMalePerformers,
         effectiveHideCompilations,
         effectiveHideStashCompilations,
+        currentStashCompilationSignature,
         effectiveHideVr,
         effectiveHideUpcoming,
         currentStudioFilterSignature
@@ -629,6 +652,7 @@ fun ActorScreen(
             latestCache.blockMalePerformers == settings.blockMalePerformers &&
             latestCache.hideCompilations == effectiveHideCompilations &&
             latestCache.hideStashCompilations == effectiveHideStashCompilations &&
+            latestCache.stashCompilationFilterSignature == currentStashCompilationSignature &&
             latestCache.hideVr == effectiveHideVr &&
             latestCache.hideUpcoming == effectiveHideUpcoming &&
             latestCache.studioFilterSignature == currentStudioFilterSignature
@@ -725,6 +749,7 @@ fun ActorScreen(
         isPornhubMode,
         effectiveHideCompilations,
         effectiveHideStashCompilations,
+        currentStashCompilationSignature,
         effectiveHideVr,
         effectiveHideUpcoming,
         settings.enableStudioFilter,
@@ -746,7 +771,7 @@ fun ActorScreen(
                     scene.parentStudioName?.contains(q, ignoreCase = true) == true ||
                     scene.title.contains(q, ignoreCase = true)
                 val matchesComp = !effectiveHideCompilations || !StashDbApiService.isCompilationScene(scene)
-                val matchesStashComp = !effectiveHideStashCompilations || !StashDbApiService.isStashDbCompilationTitleScene(scene)
+                val matchesStashComp = !effectiveHideStashCompilations || !StashDbApiService.isStashDbCompilationTitleScene(scene, compilationExcludedKeywords)
                 val matchesVr = !effectiveHideVr || !StashDbApiService.isVrScene(scene)
                 val matchesUpcoming = !effectiveHideUpcoming || !com.example.data.util.SceneReleasePolicy.isUpcomingScene(scene)
                 isAllowedStudio && matchesStudio && matchesComp && matchesStashComp && matchesVr && matchesUpcoming

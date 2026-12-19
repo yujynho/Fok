@@ -311,7 +311,7 @@ internal fun EKentaiCleanPosterCard(
                         .padding(6.dp)
                         .size(22.dp)
                         .clip(CircleShape)
-                        .background(Color.Black.copy(alpha = 0.65f)),
+                        .background(Color.Black),
                     contentAlignment = Alignment.Center
                 ) {
                     Icon(

@@ -141,7 +141,21 @@ fun StudioScreen(
     val hideJavCompilations by viewModel.hideJavCompilations.collectAsStateWithLifecycle()
     val hideJavVr by viewModel.hideJavVr.collectAsStateWithLifecycle()
     val effectiveHideCompilations = effectiveIsJavStash && hideJavCompilations
-    val effectiveHideStashCompilations = !effectiveIsJavStash && settings.hideStashCompilations
+    val compilationExcludedKeywords = remember(settings.compilationExcludedKeywords) {
+        com.example.data.util.CompilationFilterPolicy.sanitizeKeywords(settings.compilationExcludedKeywords)
+    }
+    val effectiveHideStashCompilations = !effectiveIsJavStash &&
+        com.example.data.util.CompilationFilterPolicy.isEffectivelyEnabled(
+            settings.hideStashCompilations,
+            compilationExcludedKeywords
+        )
+    val currentStashCompilationSignature = remember(effectiveHideStashCompilations, compilationExcludedKeywords) {
+        if (effectiveHideStashCompilations) {
+            com.example.data.util.CompilationFilterPolicy.buildSignature(true, compilationExcludedKeywords)
+        } else {
+            "0"
+        }
+    }
     val effectiveHideVr = effectiveIsJavStash && hideJavVr
     val effectiveHideUpcoming = settings.hideUpcomingJavScenes
     val currentStudioFilterSignature = remember(
@@ -257,10 +271,10 @@ fun StudioScreen(
     }
     var scenes by remember(screenKey) {
         mutableStateOf(
-            (initialCache?.scenes ?: emptyList()).filterNot { scene ->
+            (initialCache?.let { it.rawScenes.ifEmpty { it.scenes } } ?: emptyList()).filterNot { scene ->
                 viewModel.isStudioBlocked(scene.studioId, scene.studioName, settings) ||
                     viewModel.isStudioBlocked(scene.parentStudioId, scene.parentStudioName, settings) ||
-                    (effectiveHideStashCompilations && StashDbApiService.isStashDbCompilationTitleScene(scene))
+                    (effectiveHideStashCompilations && StashDbApiService.isStashDbCompilationTitleScene(scene, compilationExcludedKeywords))
             }
         )
     }
@@ -313,6 +327,7 @@ fun StudioScreen(
         settings.blockMalePerformers,
         effectiveHideCompilations,
         effectiveHideStashCompilations,
+        currentStashCompilationSignature,
         effectiveHideVr,
         effectiveHideUpcoming,
         currentStudioFilterSignature
@@ -400,7 +415,7 @@ fun StudioScreen(
                         val fetched = rawFetched.filterNot { scene ->
                             viewModel.isStudioBlocked(scene.studioId, scene.studioName, settings) ||
                                 viewModel.isStudioBlocked(scene.parentStudioId, scene.parentStudioName, settings) ||
-                                (effectiveHideStashCompilations && StashDbApiService.isStashDbCompilationTitleScene(scene))
+                                (effectiveHideStashCompilations && StashDbApiService.isStashDbCompilationTitleScene(scene, compilationExcludedKeywords))
                         }
                         val beforeIds = if (append || extraPagesFetched > 0) {
                             accumulatedScenes.mapTo(HashSet(accumulatedScenes.size)) { it.id }
@@ -445,6 +460,7 @@ fun StudioScreen(
                                 blockMalePerformers = settings.blockMalePerformers,
                                 hideCompilations = effectiveHideCompilations,
                                 hideStashCompilations = effectiveHideStashCompilations,
+                                stashCompilationFilterSignature = currentStashCompilationSignature,
                                 hideVr = effectiveHideVr,
                                 hideUpcoming = effectiveHideUpcoming,
                                 studioFilterSignature = currentStudioFilterSignature,
@@ -463,7 +479,7 @@ fun StudioScreen(
                                     .any { it.name.contains(localPerfQuery, ignoreCase = true) } ||
                                 scene.title.contains(localPerfQuery, ignoreCase = true)
                             val matchesComp = !effectiveHideCompilations || !StashDbApiService.isCompilationScene(scene)
-                            val matchesStashComp = !effectiveHideStashCompilations || !StashDbApiService.isStashDbCompilationTitleScene(scene)
+                            val matchesStashComp = !effectiveHideStashCompilations || !StashDbApiService.isStashDbCompilationTitleScene(scene, compilationExcludedKeywords)
                             val matchesVr = !effectiveHideVr || !StashDbApiService.isVrScene(scene)
                             val matchesUpcoming = !effectiveHideUpcoming || !com.example.data.util.SceneReleasePolicy.isUpcomingScene(scene)
                             matchesPerf && matchesComp && matchesStashComp && matchesVr && matchesUpcoming
@@ -534,13 +550,18 @@ fun StudioScreen(
 
     val transitionSettledState = com.example.ui.components.LocalScreenTransitionSettledState.current
 
-    LaunchedEffect(screenKey, currentStudioFilterSignature, effectiveHideStashCompilations) {
+    LaunchedEffect(
+        screenKey,
+        currentStudioFilterSignature,
+        effectiveHideStashCompilations,
+        currentStashCompilationSignature
+    ) {
         val base = rawScenes.ifEmpty { scenes }
         if (base.isNotEmpty()) {
             val filtered = base.filterNot { scene ->
                 viewModel.isStudioBlocked(scene.studioId, scene.studioName, settings) ||
                     viewModel.isStudioBlocked(scene.parentStudioId, scene.parentStudioName, settings) ||
-                    (effectiveHideStashCompilations && StashDbApiService.isStashDbCompilationTitleScene(scene))
+                    (effectiveHideStashCompilations && StashDbApiService.isStashDbCompilationTitleScene(scene, compilationExcludedKeywords))
             }
             if (filtered != scenes) {
                 scenes = filtered
@@ -555,6 +576,7 @@ fun StudioScreen(
         settings.blockMalePerformers,
         effectiveHideCompilations,
         effectiveHideStashCompilations,
+        currentStashCompilationSignature,
         effectiveHideVr,
         effectiveHideUpcoming,
         currentStudioFilterSignature
@@ -567,6 +589,7 @@ fun StudioScreen(
             latestCache.blockMalePerformers == settings.blockMalePerformers &&
             latestCache.hideCompilations == effectiveHideCompilations &&
             latestCache.hideStashCompilations == effectiveHideStashCompilations &&
+            latestCache.stashCompilationFilterSignature == currentStashCompilationSignature &&
             latestCache.hideVr == effectiveHideVr &&
             latestCache.hideUpcoming == effectiveHideUpcoming &&
             latestCache.studioFilterSignature == currentStudioFilterSignature
@@ -675,6 +698,7 @@ fun StudioScreen(
         settings.blockMalePerformers,
         effectiveHideCompilations,
         effectiveHideStashCompilations,
+        currentStashCompilationSignature,
         effectiveHideVr,
         effectiveHideUpcoming,
         settings.enableStudioFilter,
@@ -686,7 +710,7 @@ fun StudioScreen(
             val isAllowedStudio = !viewModel.isStudioBlocked(scene.studioId, scene.studioName, settings) &&
                 !viewModel.isStudioBlocked(scene.parentStudioId, scene.parentStudioName, settings)
             val matchesComp = !effectiveHideCompilations || !StashDbApiService.isCompilationScene(scene)
-            val matchesStashComp = !effectiveHideStashCompilations || !StashDbApiService.isStashDbCompilationTitleScene(scene)
+            val matchesStashComp = !effectiveHideStashCompilations || !StashDbApiService.isStashDbCompilationTitleScene(scene, compilationExcludedKeywords)
             val matchesVr = !effectiveHideVr || !StashDbApiService.isVrScene(scene)
             val matchesUpcoming = !effectiveHideUpcoming || !com.example.data.util.SceneReleasePolicy.isUpcomingScene(scene)
             val matchesPerformer = q.isEmpty() || run {

@@ -28,9 +28,8 @@ data class LiquidGlassNavItem(
          * 4. Kanime
          * 5. Settings
          *
-         * Optical width/height scales calibrate the full-bleed custom brand vectors
-         * (Onlyhaven 3:2 wide ratio and Kanime edge-to-edge 64x64) to match the
-         * ~20dp optical glyph bounds of the Iconsax Home, Directory, and Settings icons.
+         * All 5 core navigation items use 24x24 [AppIconRole] vector icons with
+         * uniform 1.0x1.0 optical scaling across Outline, Broken, and Solid styles.
          */
         val defaultNavItems = listOf(
             LiquidGlassNavItem(
@@ -55,18 +54,18 @@ data class LiquidGlassNavItem(
                 id = "onlyhaven",
                 title = "Onlyhaven",
                 titleRes = R.string.nav_onlyhaven,
-                brandIconRes = R.drawable.ic_onlyhaven,
-                iconOpticalWidthScale = 1.14f,
-                iconOpticalHeightScale = 0.80f,
+                iconRole = AppIconRole.ONLYHAVEN,
+                iconOpticalWidthScale = 1.0f,
+                iconOpticalHeightScale = 1.0f,
                 targetScreen = ScreenState.Onlyhaven
             ),
             LiquidGlassNavItem(
                 id = "kanime",
                 title = "Kanime",
                 titleRes = R.string.nav_kanime,
-                brandIconRes = R.drawable.ic_kanime,
-                iconOpticalWidthScale = 0.86f,
-                iconOpticalHeightScale = 0.86f,
+                iconRole = AppIconRole.FIRE,
+                iconOpticalWidthScale = 1.0f,
+                iconOpticalHeightScale = 1.0f,
                 targetScreen = ScreenState.Kanime
             ),
             LiquidGlassNavItem(

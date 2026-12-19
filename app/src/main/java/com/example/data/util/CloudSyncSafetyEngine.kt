@@ -17,11 +17,13 @@ import com.example.network.SupabaseCloudVaultMeta
 import com.example.network.SupabaseRemoteSnapshot
 import com.example.network.kstreamScraper
 import com.example.util.DecodedBackupData
+import com.example.util.ManhwaProgressSnapshot
 import com.example.util.VaultUiPreferences
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
 import java.util.UUID
+import java.util.zip.Deflater
 import kotlin.math.abs
 
 object VaultSnapshotReason {
@@ -1010,6 +1012,13 @@ object CloudSyncSafetyEngine {
         }.distinct()
         val mergedHeroEnabled = primary.heroModeEnabled &&
             mergedHeroCatalogs.size >= HeroModePolicy.MIN_CATALOGUES
+        val mergedCompilationKeywords = CompilationFilterPolicy.sanitizeKeywords(
+            if (!CompilationFilterPolicy.isDefaultKeywords(primary.compilationExcludedKeywords) || preferCloudSettings) {
+                primary.compilationExcludedKeywords
+            } else {
+                secondary.compilationExcludedKeywords
+            }
+        )
 
         return primary.copy(
             id = 1,
@@ -1027,6 +1036,7 @@ object CloudSyncSafetyEngine {
             customCatalogNamesJson = mergeJsonObjectStrings(primary.customCatalogNamesJson, secondary.customCatalogNamesJson),
             cardDepthConfigJson = mergeJsonObjectStrings(primary.cardDepthConfigJson, secondary.cardDepthConfigJson),
             // Preserve blocked studios union so filters never silently disappear
+            compilationExcludedKeywords = mergedCompilationKeywords,
             blockedStudioNames = (primary.blockedStudioNames + secondary.blockedStudioNames).distinct(),
             blockedStudioIds = (primary.blockedStudioIds + secondary.blockedStudioIds).distinct(),
             // Never overwrite populated API keys with empty strings
@@ -1115,6 +1125,37 @@ object CloudSyncSafetyEngine {
             .filter { it.isNotEmpty() }
             .toSet()
 
+        val mergedEkentaiProgress = LinkedHashMap<String, Int>()
+        for ((k, v) in secondary.ekentaiReadingProgress) {
+            if (k.isNotBlank()) mergedEkentaiProgress[k] = v.coerceAtLeast(0)
+        }
+        for ((k, v) in primary.ekentaiReadingProgress) {
+            if (k.isNotBlank()) {
+                val safeV = v.coerceAtLeast(0)
+                val existing = mergedEkentaiProgress[k]
+                mergedEkentaiProgress[k] = if (existing == null) safeV else maxOf(existing, safeV)
+            }
+        }
+
+        val mergedManhwaProgress = LinkedHashMap<String, ManhwaProgressSnapshot>()
+        mergedManhwaProgress.putAll(secondary.manhwaReadingProgress)
+        for ((k, incoming) in primary.manhwaReadingProgress) {
+            if (k.isBlank() || incoming.chapterUrl.isBlank()) continue
+            val existing = mergedManhwaProgress[k]
+            mergedManhwaProgress[k] = if (existing == null) {
+                incoming
+            } else {
+                when {
+                    incoming.updatedAtMs > existing.updatedAtMs -> incoming
+                    incoming.updatedAtMs < existing.updatedAtMs -> existing
+                    incoming.pageIndex > existing.pageIndex -> incoming
+                    incoming.pageIndex < existing.pageIndex -> existing
+                    incoming.pageScrollOffset >= existing.pageScrollOffset -> incoming
+                    else -> existing
+                }
+            }
+        }
+
         return VaultUiPreferences(
             javHideCompilations = if (primary.javHideCompilations != def.javHideCompilations) primary.javHideCompilations else secondary.javHideCompilations,
             javHideVr = if (primary.javHideVr != def.javHideVr) primary.javHideVr else secondary.javHideVr,
@@ -1130,12 +1171,17 @@ object CloudSyncSafetyEngine {
             pawchiveSavedSortOption = pickStr(primary.pawchiveSavedSortOption, secondary.pawchiveSavedSortOption, def.pawchiveSavedSortOption),
             kanimeSavedSortOption = pickStr(primary.kanimeSavedSortOption, secondary.kanimeSavedSortOption, def.kanimeSavedSortOption),
             manhwaSavedSortOption = pickStr(primary.manhwaSavedSortOption, secondary.manhwaSavedSortOption, def.manhwaSavedSortOption),
+            ekentaiSavedSortOption = pickStr(primary.ekentaiSavedSortOption, secondary.ekentaiSavedSortOption, def.ekentaiSavedSortOption),
+            onlyhavenPostGridColumns = if (primary.onlyhavenPostGridColumns != def.onlyhavenPostGridColumns) primary.onlyhavenPostGridColumns.coerceIn(2, 4) else secondary.onlyhavenPostGridColumns.coerceIn(2, 4),
+            pawchivePostGridColumns = if (primary.pawchivePostGridColumns != def.pawchivePostGridColumns) primary.pawchivePostGridColumns.coerceIn(2, 4) else secondary.pawchivePostGridColumns.coerceIn(2, 4),
             customPornhubCatalogues = mergedPhCatalogues.values.toList(),
             customXhamsterCatalogues = mergedXhCatalogues.values.toList(),
             deletedCatalogIds = mergedDeletedCatalogs,
             perPornhubProfileSortModes = mergedPhProfileSorts,
             perXhamsterProfileSortModes = mergedXhProfileSorts,
-            perXhamsterProfileQualityFilters = mergedXhProfileQualities
+            perXhamsterProfileQualityFilters = mergedXhProfileQualities,
+            ekentaiReadingProgress = mergedEkentaiProgress,
+            manhwaReadingProgress = mergedManhwaProgress
         )
     }
 }
@@ -1361,7 +1407,11 @@ object VaultSnapshotStore {
                 )
             }
             val gzFile = File(context.filesDir, FILE_NAME_GZ)
-            java.util.zip.GZIPOutputStream(gzFile.outputStream().buffered()).use { gos ->
+            object : java.util.zip.GZIPOutputStream(gzFile.outputStream().buffered()) {
+                init {
+                    def.setLevel(Deflater.BEST_COMPRESSION)
+                }
+            }.use { gos ->
                 gos.write(arr.toString().toByteArray(Charsets.UTF_8))
             }
             val legacyFile = File(context.filesDir, LEGACY_FILE_NAME)

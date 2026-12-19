@@ -2575,12 +2575,11 @@ object StashDbApiService {
         return idsList.toList().also { putCachedStudioHierarchy(hKey, it) }
     }
 
-    private val STASHDB_COMPILATION_WORD_REGEX = Regex("\\bcompilations?\\b", RegexOption.IGNORE_CASE)
-
-    fun isCompilationTitle(title: String?): Boolean {
-        val clean = title?.trim().orEmpty()
-        if (clean.isEmpty()) return false
-        return STASHDB_COMPILATION_WORD_REGEX.containsMatchIn(clean)
+    fun isCompilationTitle(
+        title: String?,
+        keywords: List<String> = com.example.data.util.CompilationFilterPolicy.DEFAULT_KEYWORDS
+    ): Boolean {
+        return com.example.data.util.CompilationFilterPolicy.matchesTitle(title, keywords)
     }
 
     fun isStashDbScene(scene: StashScene): Boolean {
@@ -2590,13 +2589,17 @@ object StashDbApiService {
         return true
     }
 
-    fun isStashDbCompilationTitleScene(scene: StashScene): Boolean {
+    fun isStashDbCompilationTitleScene(
+        scene: StashScene,
+        keywords: List<String> = com.example.data.util.CompilationFilterPolicy.DEFAULT_KEYWORDS
+    ): Boolean {
+        if (keywords.isEmpty()) return false
         if (!isStashDbScene(scene)) return false
-        return isCompilationTitle(scene.rawTitle) || isCompilationTitle(scene.title)
+        return isCompilationTitle(scene.rawTitle, keywords) || isCompilationTitle(scene.title, keywords)
     }
 
     private fun extractRawTitleFromSceneJson(sceneJson: String): String? {
-        if (sceneJson.isBlank() || !sceneJson.contains("compilation", ignoreCase = true)) return null
+        if (sceneJson.isBlank() || !sceneJson.contains("\"rawTitle\"")) return null
         return runCatching {
             JSONObject(sceneJson).optString("rawTitle").takeIf { it.isNotBlank() }
         }.getOrNull()
@@ -2636,7 +2639,11 @@ object StashDbApiService {
         return false
     }
 
-    fun isStashDbCompilationTitleNotification(entity: com.example.data.local.entity.NotificationEntity): Boolean {
+    fun isStashDbCompilationTitleNotification(
+        entity: com.example.data.local.entity.NotificationEntity,
+        keywords: List<String> = com.example.data.util.CompilationFilterPolicy.DEFAULT_KEYWORDS
+    ): Boolean {
+        if (keywords.isEmpty()) return false
         if (isNonStashDbNotificationOrPending(
                 isJavStash = entity.isJavStash,
                 sourceType = entity.sourceType,
@@ -2648,11 +2655,15 @@ object StashDbApiService {
         ) {
             return false
         }
-        if (isCompilationTitle(entity.sceneTitle)) return true
-        return isCompilationTitle(extractRawTitleFromSceneJson(entity.sceneJson))
+        if (isCompilationTitle(entity.sceneTitle, keywords)) return true
+        return isCompilationTitle(extractRawTitleFromSceneJson(entity.sceneJson), keywords)
     }
 
-    fun isStashDbCompilationTitlePendingRelease(item: com.example.data.local.entity.PendingUpcomingReleaseEntity): Boolean {
+    fun isStashDbCompilationTitlePendingRelease(
+        item: com.example.data.local.entity.PendingUpcomingReleaseEntity,
+        keywords: List<String> = com.example.data.util.CompilationFilterPolicy.DEFAULT_KEYWORDS
+    ): Boolean {
+        if (keywords.isEmpty()) return false
         if (isNonStashDbNotificationOrPending(
                 isJavStash = item.isJavStash,
                 sourceType = item.sourceType,
@@ -2664,8 +2675,8 @@ object StashDbApiService {
         ) {
             return false
         }
-        if (isCompilationTitle(item.sceneTitle)) return true
-        return isCompilationTitle(extractRawTitleFromSceneJson(item.sceneJson))
+        if (isCompilationTitle(item.sceneTitle, keywords)) return true
+        return isCompilationTitle(extractRawTitleFromSceneJson(item.sceneJson), keywords)
     }
 
     fun isCompilationScene(scene: StashScene): Boolean {

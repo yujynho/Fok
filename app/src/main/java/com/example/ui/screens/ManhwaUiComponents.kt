@@ -464,7 +464,7 @@ internal fun ManhwaCleanPosterCard(
                         .padding(6.dp)
                         .size(22.dp)
                         .clip(CircleShape)
-                        .background(Color.Black.copy(alpha = 0.62f)),
+                        .background(Color.Black),
                     contentAlignment = Alignment.Center
                 ) {
                     Icon(

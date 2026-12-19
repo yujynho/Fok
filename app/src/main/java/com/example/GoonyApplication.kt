@@ -48,14 +48,20 @@ class GoonyApplication : Application(), ImageLoaderFactory {
     override fun onCreate() {
         super.onCreate()
         StashDbApiService.initialize(this)
-        NotificationSyncMetadata.initialize(this)
         com.example.network.ManhwaReadScraper.initialize(this)
-        com.example.network.EKentaiScraper.initialize(this)
         com.example.util.CentralCacheRegistry.registerClearable {
             com.example.ui.components.StudioLogoContrastAnalyzer.clearMemoryCache()
             NetworkClient.clearTransientCaches()
         }
         appScope.launch {
+            runCatching {
+                // Lightweight preference/cookie hydration off the main thread
+                NotificationSyncMetadata.initialize(this@GoonyApplication)
+                com.example.network.EKentaiScraper.initialize(this@GoonyApplication)
+            }
+            // Yield CPU, disk I/O, and WorkManager startup until the initial reveal finishes
+            // (with a bounded timeout so headless background worker launches still initialize).
+            com.example.ui.startup.StartupSessionCoordinator.awaitInitialRevealOrTimeout(2_500L)
             runCatching {
                 // One-time cleanup of legacy pre-v2 Coil cache folder (avoids touching disk on every cold start)
                 val prefs = getSharedPreferences("startup_prefs_v1", Context.MODE_PRIVATE)

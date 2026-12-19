@@ -40,6 +40,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.SheetState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -60,9 +61,13 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
@@ -185,7 +190,7 @@ fun UnifiedBottomSheetHost(
 fun UnifiedAnimatedBottomSheet(
     onDismissRequest: () -> Unit,
     modifier: Modifier = Modifier,
-    containerColor: Color = rememberSettingsColors().background,
+    containerColor: Color = rememberSettingsColors().sheetBackground,
     contentColor: Color = rememberSettingsColors().textPrimary,
     shape: Shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
     scrimColor: Color = Color.Black.copy(alpha = 0.65f),
@@ -246,7 +251,7 @@ fun UnifiedAnimatedBottomSheet(
 private fun UnifiedAnimatedBottomSheetOverlay(
     onDismissRequest: () -> Unit,
     modifier: Modifier = Modifier,
-    containerColor: Color = rememberSettingsColors().background,
+    containerColor: Color = rememberSettingsColors().sheetBackground,
     contentColor: Color = rememberSettingsColors().textPrimary,
     shape: Shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
     scrimColor: Color = Color.Black.copy(alpha = 0.65f),
@@ -392,6 +397,8 @@ private fun UnifiedAnimatedBottomSheetOverlay(
                 )
 
                 // Sheet surface flush to the bottom edge of the screen with SmoothEaseOut motion
+                val topBorderColor = rememberSettingsColors().sheetTopBorder
+                val topBorderPath = remember { Path() }
                 Surface(
                     color = containerColor,
                     contentColor = contentColor,
@@ -404,6 +411,39 @@ private fun UnifiedAnimatedBottomSheetOverlay(
                             sheetHeightPx = h
                             val p = (transitionProgress.value - (dragOffsetPx / h)).coerceIn(0f, 1f)
                             translationY = if (p >= 0.9995f) 0f else h * (1f - p)
+                        }
+                        .drawWithContent {
+                            drawContent()
+                            val strokePx = 0.75.dp.toPx()
+                            val half = strokePx / 2f
+                            val radiusPx = 28.dp.toPx()
+                                .coerceAtMost(size.width / 2f)
+                                .coerceAtMost(size.height)
+                            topBorderPath.reset()
+                            topBorderPath.moveTo(half, radiusPx)
+                            topBorderPath.arcTo(
+                                rect = Rect(half, half, radiusPx * 2f - half, radiusPx * 2f - half),
+                                startAngleDegrees = 180f,
+                                sweepAngleDegrees = 90f,
+                                forceMoveTo = false
+                            )
+                            topBorderPath.lineTo(size.width - radiusPx, half)
+                            topBorderPath.arcTo(
+                                rect = Rect(
+                                    size.width - radiusPx * 2f + half,
+                                    half,
+                                    size.width - half,
+                                    radiusPx * 2f - half
+                                ),
+                                startAngleDegrees = 270f,
+                                sweepAngleDegrees = 90f,
+                                forceMoveTo = false
+                            )
+                            drawPath(
+                                path = topBorderPath,
+                                color = topBorderColor,
+                                style = Stroke(width = strokePx)
+                            )
                         }
                         .nestedScroll(nestedScrollConnection)
                         .draggable(
@@ -537,7 +577,7 @@ fun SettingsModalBottomSheet(
 ) {
     UnifiedAnimatedBottomSheet(
         onDismissRequest = onDismissRequest,
-        containerColor = colors.background,
+        containerColor = colors.sheetBackground,
         contentColor = colors.textPrimary,
         shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
         scrimColor = Color.Black.copy(alpha = if (colors.isLight) 0.40f else 0.65f),
@@ -612,9 +652,9 @@ fun SettingsBottomSheetActionRow(
             enabled = secondaryEnabled,
             shape = CircleShape,
             colors = ButtonDefaults.buttonColors(
-                containerColor = colors.buttonContainer,
+                containerColor = colors.sheetButtonContainer,
                 contentColor = colors.textPrimary,
-                disabledContainerColor = colors.buttonContainer.copy(alpha = 0.5f),
+                disabledContainerColor = colors.sheetButtonContainer.copy(alpha = 0.5f),
                 disabledContentColor = colors.textSecondary.copy(alpha = 0.6f)
             ),
             modifier = Modifier
@@ -638,7 +678,7 @@ fun SettingsBottomSheetActionRow(
             colors = ButtonDefaults.buttonColors(
                 containerColor = primaryBg,
                 contentColor = primaryContent,
-                disabledContainerColor = colors.buttonContainer.copy(alpha = 0.6f),
+                disabledContainerColor = colors.sheetButtonContainer.copy(alpha = 0.6f),
                 disabledContentColor = colors.textSecondary.copy(alpha = 0.6f)
             ),
             modifier = Modifier
@@ -701,7 +741,7 @@ fun SettingsConfirmBottomSheet(
                         .size(SettingsTokens.TopBarButtonSize)
                         .clip(CircleShape)
                         .background(
-                            if (isDanger) colors.danger.copy(alpha = 0.14f) else colors.buttonContainer
+                            if (isDanger) colors.danger.copy(alpha = 0.14f) else colors.sheetButtonContainer
                         ),
                     contentAlignment = Alignment.Center
                 ) {
@@ -778,7 +818,7 @@ fun SettingsBottomSheetDragHandle(
                 .width(38.dp)
                 .height(4.dp)
                 .clip(CircleShape)
-                .background(colors.textSecondary.copy(alpha = 0.28f))
+                .background(colors.textSecondary.copy(alpha = 0.34f))
         )
     }
 }
@@ -833,22 +873,40 @@ fun SettingsBottomSheetHeader(
         if (trailingAction != null) {
             trailingAction()
         } else if (showCloseButton && onClose != null) {
-            Box(
-                modifier = Modifier
-                    .size(36.dp)
-                    .clip(CircleShape)
-                    .background(colors.buttonContainer)
-                    .clickable(role = Role.Button, onClick = onClose),
-                contentAlignment = Alignment.Center
-            ) {
-                Icon(
-                    imageVector = appIcon(AppIconRole.CANCEL_CLOSE),
-                    contentDescription = "Close",
-                    tint = colors.textPrimary,
-                    modifier = Modifier.size(16.dp)
-                )
-            }
+            SettingsBottomSheetCloseButton(
+                onClick = onClose,
+                colors = colors
+            )
         }
+    }
+}
+
+/**
+ * Circular dismiss button for bottom-sheet headers using the bare Iconsax-style [AppIconRole.CLOSE]
+ * glyph (avoiding a double circle) with a full 48dp accessible touch target.
+ */
+@Composable
+fun SettingsBottomSheetCloseButton(
+    onClick: () -> Unit,
+    colors: SettingsColors = rememberSettingsColors(),
+    modifier: Modifier = Modifier
+) {
+    Box(
+        modifier = modifier
+            .minimumInteractiveComponentSize()
+            .size(SettingsTokens.TopBarButtonSize)
+            .clip(CircleShape)
+            .background(colors.sheetButtonContainer)
+            .clickable(role = Role.Button, onClick = onClick)
+            .testTag("bottom_sheet_close_button"),
+        contentAlignment = Alignment.Center
+    ) {
+        Icon(
+            imageVector = appIcon(AppIconRole.CLOSE),
+            contentDescription = "Close",
+            tint = colors.textPrimary,
+            modifier = Modifier.size(18.dp)
+        )
     }
 }
 

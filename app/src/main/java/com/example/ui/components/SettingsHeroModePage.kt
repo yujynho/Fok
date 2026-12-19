@@ -138,35 +138,25 @@ fun SettingsHeroModePage(
         }
     }
 
-    val toggleSubtitle = when {
-        isEnabled -> stringResource(R.string.hero_mode_toggle_subtitle_on)
-        meetsMinimum -> stringResource(R.string.hero_mode_toggle_subtitle_ready)
-        else -> stringResource(R.string.hero_mode_toggle_subtitle_need_min, HeroModePolicy.MIN_CATALOGUES)
-    }
-
     Column(
         modifier = modifier,
         verticalArrangement = Arrangement.spacedBy(SettingsTokens.GroupSpacing)
     ) {
         // 1. Master Hero Mode Toggle
-        Column {
-            GroupedCard {
-                SettingsRow(
-                    title = stringResource(R.string.hero_mode_title),
-                    subtitle = toggleSubtitle,
-                    iconRole = AppIconRole.CAROUSEL,
-                    trailing = {
-                        AppSwitch(
-                            checked = isEnabled,
-                            onCheckedChange = handleToggleEnabled,
-                            modifier = Modifier.testTag("hero_mode_enable_switch")
-                        )
-                    },
-                    onClick = { handleToggleEnabled(!isEnabled) },
-                    modifier = Modifier.testTag("hero_mode_enable_row")
-                )
-            }
-            SettingsFooterCaption(text = stringResource(R.string.hero_mode_footer_caption))
+        GroupedCard {
+            SettingsRow(
+                title = stringResource(R.string.hero_mode_title),
+                iconRole = AppIconRole.CAROUSEL,
+                trailing = {
+                    AppSwitch(
+                        checked = isEnabled,
+                        onCheckedChange = handleToggleEnabled,
+                        modifier = Modifier.testTag("hero_mode_enable_switch")
+                    )
+                },
+                onClick = { handleToggleEnabled(!isEnabled) },
+                modifier = Modifier.testTag("hero_mode_enable_row")
+            )
         }
 
         // 2. Catalogue Picker (Minimum 3) — Card Style is always the default and sole layout

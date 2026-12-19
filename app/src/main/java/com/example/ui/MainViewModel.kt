@@ -700,15 +700,28 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     // App Initial Resource, 5-Tab Draw-Pass & UI Engine Pre-Warmup States
     data class StartupWarmupUiState(
         val progress: Float = 0.08f,
-        val stageLabel: String = "Preparing workspace…",
+        val stageLabel: String = "",
         val isBackendReady: Boolean = false,
         val isTabDrawPassActive: Boolean = false,
         val isUiEngineReady: Boolean = false,
         val isLoadingOverlayVisible: Boolean = true,
-        val isRevealFinished: Boolean = false
+        val isRevealFinished: Boolean = false,
+        val showSplashVisuals: Boolean = true,
+        val isReducedMotion: Boolean = false
     )
 
-    private val _startupWarmupState = MutableStateFlow(StartupWarmupUiState())
+    private val initialShouldPlaySplash: Boolean =
+        com.example.ui.startup.StartupSessionCoordinator.shouldPlayColdStartSplash()
+    private val initialAnimatorScale: Float =
+        com.example.ui.startup.StartupSessionCoordinator.resolveAnimatorDurationScale(application)
+
+    private val _startupWarmupState = MutableStateFlow(
+        StartupWarmupUiState(
+            stageLabel = application.getString(com.example.R.string.loading_stage_preparing),
+            showSplashVisuals = initialShouldPlaySplash,
+            isReducedMotion = initialAnimatorScale <= 0.01f
+        )
+    )
     val startupWarmupState: StateFlow<StartupWarmupUiState> = _startupWarmupState.asStateFlow()
 
     private val _isAppResourcesLoading = MutableStateFlow(true)
@@ -1009,6 +1022,13 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 showHeaderIconCircles = prefs.getBoolean("startup_header_icon_circles", false),
                 hideUpcomingJavScenes = prefs.getBoolean("startup_hide_upcoming_jav_scenes", false),
                 hideStashCompilations = prefs.getBoolean("startup_hide_stash_compilations", false),
+                compilationExcludedKeywords = if (prefs.contains("startup_compilation_excluded_keywords_json")) {
+                    com.example.data.util.CompilationFilterPolicy.sanitizeKeywords(
+                        parseStringArray(prefs.getString("startup_compilation_excluded_keywords_json", "[]"))
+                    )
+                } else {
+                    com.example.data.util.CompilationFilterPolicy.DEFAULT_KEYWORDS
+                },
                 disabledCatalogIds = parseStringArray(prefs.getString("startup_disabled_catalog_ids_json", null)),
                 catalogOrder = parseStringArray(prefs.getString("startup_catalog_order_json", null)),
                 hideHomeCatalogSortLabels = prefs.getBoolean("startup_hide_home_catalog_sort_labels", true),
@@ -1055,6 +1075,12 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     .putBoolean("startup_header_icon_circles", sett.showHeaderIconCircles)
                     .putBoolean("startup_hide_upcoming_jav_scenes", sett.hideUpcomingJavScenes)
                     .putBoolean("startup_hide_stash_compilations", sett.hideStashCompilations)
+                    .putString(
+                        "startup_compilation_excluded_keywords_json",
+                        JSONArray(
+                            com.example.data.util.CompilationFilterPolicy.sanitizeKeywords(sett.compilationExcludedKeywords)
+                        ).toString()
+                    )
                     .putString("startup_disabled_catalog_ids_json", JSONArray(sett.disabledCatalogIds).toString())
                     .putString("startup_catalog_order_json", JSONArray(sett.catalogOrder).toString())
                     .putBoolean("startup_hide_home_catalog_sort_labels", sett.hideHomeCatalogSortLabels)
@@ -1076,21 +1102,28 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     private fun seedInitialDataIfEmpty() {
+        val shouldPlaySplash = initialShouldPlaySplash &&
+            com.example.ui.startup.StartupSessionCoordinator.shouldPlayColdStartSplash()
+        val animatorScale = initialAnimatorScale
+        val isReducedMotion = animatorScale <= 0.01f
+        val app = getApplication<Application>()
+        val startupStartMs = android.os.SystemClock.elapsedRealtime()
+        _isAppResourcesLoading.value = true
+        _isBackendWarmupReady.value = false
+        _isUiEngineWarmupReady.value = !shouldPlaySplash
+        _isTabDrawPassComplete.value = !shouldPlaySplash
+        _startupWarmupState.value = StartupWarmupUiState(
+            progress = if (shouldPlaySplash) 0.10f else 0.90f,
+            stageLabel = app.getString(com.example.R.string.loading_stage_preparing),
+            isBackendReady = false,
+            isTabDrawPassActive = false,
+            isUiEngineReady = !shouldPlaySplash,
+            isLoadingOverlayVisible = true,
+            isRevealFinished = false,
+            showSplashVisuals = shouldPlaySplash,
+            isReducedMotion = isReducedMotion
+        )
         viewModelScope.launch(Dispatchers.IO) {
-            val startupStartMs = android.os.SystemClock.elapsedRealtime()
-            _isAppResourcesLoading.value = true
-            _isBackendWarmupReady.value = false
-            _isUiEngineWarmupReady.value = false
-            _isTabDrawPassComplete.value = false
-            _startupWarmupState.value = StartupWarmupUiState(
-                progress = 0.08f,
-                stageLabel = "Preparing workspace…",
-                isBackendReady = false,
-                isTabDrawPassActive = false,
-                isUiEngineReady = false,
-                isLoadingOverlayVisible = true,
-                isRevealFinished = false
-            )
 
             var activeSettings = SettingsEntity()
             var linksSnapshot: List<LinkEntity> = emptyList()
@@ -1113,6 +1146,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 }
 
                 activeSettings = loadedSettings
+                latestAuthoritativeSettings = activeSettings
                 com.example.ui.components.AppMotion.updateDurationMs(activeSettings.animationDurationMs)
                 linksSnapshot = existingLinks
                 actorsSnapshot = existingActors
@@ -1142,6 +1176,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     }
                     repository.updateSettings(updatedSett)
                     activeSettings = updatedSett
+                    latestAuthoritativeSettings = activeSettings
                 }
 
                 // Persist startup theme/navbar snapshot so the next cold start matches Frame 0 with zero flash
@@ -1210,28 +1245,125 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 _isTabDrawPassComplete.value = true
             }
 
-            // 2. Signal backend & security gate verified so MainAppShell mounts underneath the opaque curtain
-            //    and executes the real 5-tab draw-pass while LoadingScreen runs the GPU/Animation warmup sandbox.
+            // 2. Signal backend & security gate verified so the verified root mounts underneath the
+            //    opaque curtain (MainAppShell or AppLockScreen) without leaking locked content.
             _isBackendWarmupReady.value = true
+            val stageAfterBackend = if (lockedNow) {
+                app.getString(com.example.R.string.loading_stage_security)
+            } else {
+                app.getString(com.example.R.string.loading_stage_library)
+            }
             _startupWarmupState.update { cur ->
                 cur.copy(
-                    progress = maxOf(cur.progress, 0.24f),
-                    stageLabel = if (lockedNow) "Preparing security check…" else "Warming navigation & shaders…",
+                    progress = maxOf(cur.progress, 0.36f),
+                    stageLabel = stageAfterBackend,
                     isBackendReady = true,
-                    isTabDrawPassActive = !lockedNow
+                    isTabDrawPassActive = shouldPlaySplash && !lockedNow
                 )
             }
 
-            // 3. Background ExoPlayer & MediaCodec Decoder Registry Pre-Warming (H.264 / H.265 / AAC + SimpleCache)
+            // 3. Early Home-Only Catalog Pre-Fetch (starts immediately on launch; Onlyhaven/Kanime stay on-demand)
+            if (!lockedNow) {
+                launch {
+                    runCatching {
+                        loadHomeCatalogIfNeeded(forceRefresh = false)
+                    }
+                }
+            }
+
+            // 4. Priority Home Cover Pre-Decoding (strictly top 6 visible covers with dimension-aware cache keys)
+            if (!lockedNow && linksSnapshot.isNotEmpty()) {
+                launch {
+                    runCatching {
+                        val imageLoader = coil.Coil.imageLoader(app)
+                        linksSnapshot.take(6).forEach { link ->
+                            val cover = link.coverImage.trim()
+                            if (cover.isNotEmpty()) {
+                                val isJav = link.aspectRatio.equals("JAV", ignoreCase = true)
+                                val req = coil.request.ImageRequest.Builder(app)
+                                    .data(cover)
+                                    .size(960, if (isJav) 645 else 540)
+                                    .precision(coil.size.Precision.INEXACT)
+                                    .allowHardware(true)
+                                    .memoryCacheKey(cover)
+                                    .diskCacheKey(cover)
+                                    .memoryCachePolicy(coil.request.CachePolicy.ENABLED)
+                                    .diskCachePolicy(coil.request.CachePolicy.ENABLED)
+                                    .build()
+                                imageLoader.enqueue(req)
+                            }
+                        }
+                    }
+                }
+            }
+
+            // 5. Adaptive Frame-Driven Warmup Budget:
+            //    - Cold start: snappy visual floor (~340-580ms scaled by user motion setting, 140ms reduced motion)
+            //      with a strict 1.4s hard cap so slow devices never stall.
+            //    - Warm start / Activity recreation: 0ms floor, reveal immediately after the security gate.
+            if (shouldPlaySplash) {
+                val hardCapMs = 1_400L
+                val remainingBudgetMs = (hardCapMs - (android.os.SystemClock.elapsedRealtime() - startupStartMs))
+                    .coerceAtLeast(80L)
+                withTimeoutOrNull(remainingBudgetMs) {
+                    coroutineScope {
+                        val uiJob = async { _isUiEngineWarmupReady.first { it } }
+                        val tabsJob = async {
+                            if (!lockedNow) {
+                                _isTabDrawPassComplete.first { it }
+                            }
+                        }
+                        uiJob.await()
+                        tabsJob.await()
+                    }
+                }
+                val minDurationMs = com.example.ui.startup.StartupSessionCoordinator.computeSplashMinFloorMs(
+                    shouldPlaySplash = true,
+                    animatorScale = animatorScale,
+                    appMotionDurationMs = activeSettings.animationDurationMs
+                )
+                val elapsedMs = android.os.SystemClock.elapsedRealtime() - startupStartMs
+                if (elapsedMs < minDurationMs) {
+                    delay(minDurationMs - elapsedMs)
+                }
+            }
+
+            val exitDurationMs = com.example.ui.startup.StartupSessionCoordinator.computeSplashExitDurationMs(
+                appMotionDurationMs = activeSettings.animationDurationMs,
+                animatorScale = animatorScale,
+                showSplashVisuals = shouldPlaySplash
+            )
+
+            // 6. Trigger synchronized exit reveal and mark cold-start splash complete for this process
+            com.example.ui.startup.StartupSessionCoordinator.markInitialSplashCompleted()
+            _startupWarmupState.update { cur ->
+                cur.copy(
+                    progress = 1f,
+                    stageLabel = app.getString(com.example.R.string.loading_stage_ready),
+                    isTabDrawPassActive = false,
+                    isUiEngineReady = true,
+                    isLoadingOverlayVisible = false
+                )
+            }
+            _isAppResourcesLoading.value = false
+
+            // Wait for the exit transition to settle before starting non-critical background warmup
+            if (exitDurationMs > 0) {
+                delay(exitDurationMs + 24L)
+            }
+            _startupWarmupState.update { cur ->
+                cur.copy(isRevealFinished = true)
+            }
+            com.example.ui.startup.StartupSessionCoordinator.markInitialRevealFinished()
+
+            // 7. Deferred non-critical pre-warming (never competes with cold-start first frame or exit)
             launch {
                 try {
-                    com.example.ui.components.PlayerFactory.prewarmPlayerPipeline(getApplication())
+                    com.example.ui.components.PlayerFactory.prewarmPlayerPipeline(app)
                 } catch (e: Exception) {
                     if (e is kotlinx.coroutines.CancellationException) throw e
                 }
             }
-
-            // 4. Silent TLS & Debrid Handshake Pre-Warming (StashDB, JAVStash, Real-Debrid, TorBox)
             launch {
                 try {
                     com.example.network.StashDbApiService.prewarmConnections()
@@ -1266,45 +1398,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     if (e is kotlinx.coroutines.CancellationException) throw e
                 }
             }
-
-            // 5. Early Home-Only Catalog Pre-Fetch (starts immediately on launch; Onlyhaven/Kanime stay on-demand)
-            if (!lockedNow) {
-                launch {
-                    runCatching {
-                        loadHomeCatalogIfNeeded(forceRefresh = false)
-                    }
-                }
-            }
-
-            // 6. Priority Home Cover Pre-Decoding (strictly top 6 visible covers with dimension-aware cache keys matching CompactCatalogLinkCard)
             launch {
                 runCatching {
-                    val context = getApplication<Application>()
-                    val imageLoader = coil.Coil.imageLoader(context)
-                    linksSnapshot.take(6).forEach { link ->
-                        val cover = link.coverImage.trim()
-                        if (cover.isNotEmpty()) {
-                            val isJav = link.aspectRatio.equals("JAV", ignoreCase = true)
-                            val req = coil.request.ImageRequest.Builder(context)
-                                .data(cover)
-                                .size(960, if (isJav) 645 else 540)
-                                .precision(coil.size.Precision.INEXACT)
-                                .allowHardware(true)
-                                .memoryCacheKey(cover)
-                                .diskCacheKey(cover)
-                                .memoryCachePolicy(coil.request.CachePolicy.ENABLED)
-                                .diskCachePolicy(coil.request.CachePolicy.ENABLED)
-                                .build()
-                            imageLoader.enqueue(req)
-                        }
-                    }
-                }
-            }
-
-            // 7. Silent Orphaned Temp Cache Cleanup
-            launch {
-                runCatching {
-                    val cacheDir = getApplication<Application>().cacheDir
+                    val cacheDir = app.cacheDir
                     val now = System.currentTimeMillis()
                     cacheDir.listFiles()?.forEach { file ->
                         if (file.isFile && file.name.startsWith("temp_") && (now - file.lastModified() > 24 * 3600 * 1000L)) {
@@ -1312,53 +1408,6 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                         }
                     }
                 }
-            }
-
-            // 8. Adaptive Frame-Driven Warmup Budget (0.8s min floor for calm visual pacing, 1.8s hard cap)
-            val hardCapMs = 1_800L
-            val minDurationMs = 800L
-            val remainingBudgetMs = (hardCapMs - (android.os.SystemClock.elapsedRealtime() - startupStartMs))
-                .coerceAtLeast(120L)
-
-            withTimeoutOrNull(remainingBudgetMs) {
-                coroutineScope {
-                    val uiJob = async { _isUiEngineWarmupReady.first { it } }
-                    val tabsJob = async {
-                        if (!lockedNow) {
-                            _isTabDrawPassComplete.first { it }
-                        }
-                    }
-                    uiJob.await()
-                    tabsJob.await()
-                }
-            }
-
-            // Ensure smooth, non-jarring minimum display floor (800ms total from launch)
-            val elapsedMs = android.os.SystemClock.elapsedRealtime() - startupStartMs
-            if (elapsedMs < minDurationMs) {
-                delay(minDurationMs - elapsedMs)
-            }
-
-            _startupWarmupState.update { cur ->
-                cur.copy(
-                    progress = 1f,
-                    stageLabel = "Ready",
-                    isTabDrawPassActive = false,
-                    isUiEngineReady = true
-                )
-            }
-            delay(65L)
-
-            // 9. Trigger synchronized exit reveal (LoadingScreen fade+scaleOut, MainAppShell scale+alpha reveal)
-            _startupWarmupState.update { cur ->
-                cur.copy(isLoadingOverlayVisible = false)
-            }
-            _isAppResourcesLoading.value = false
-
-            // Wait for the 320ms reveal transition to complete, then kick off memory-guarded idle warmup
-            delay(340L)
-            _startupWarmupState.update { cur ->
-                cur.copy(isRevealFinished = true)
             }
             if (!_isAppLocked.value) {
                 startPostLaunchIdleWarmup(
@@ -1486,7 +1535,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             suppressNextBackgroundLockCount--
             return
         }
-        val currentSettings = settings.value
+        val currentSettings = latestAuthoritativeSettings ?: settings.value
         if (currentSettings.isPasscodeEnabled && currentSettings.passcodeHash.isNotBlank()) {
             _hasUnlockedThisSession = false
             _isAppLocked.value = true
@@ -1494,7 +1543,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun unlockApp(enteredPin: String): Boolean {
-        val currentSettings = settings.value
+        val authoritative = latestAuthoritativeSettings
+        if (authoritative == null && _isAppLocked.value) return false
+        val currentSettings = authoritative ?: settings.value
         if (!currentSettings.isPasscodeEnabled || currentSettings.passcodeHash.isBlank()) {
             _isAppLocked.value = false
             _hasUnlockedThisSession = true
@@ -1560,6 +1611,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         val blockMalePerformers: Boolean = true,
         val hideCompilations: Boolean = false,
         val hideStashCompilations: Boolean = false,
+        val stashCompilationFilterSignature: String = "0",
         val hideVr: Boolean = false,
         val hideUpcoming: Boolean = false,
         val studioFilterSignature: String = "",
@@ -1582,6 +1634,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         val blockMalePerformers: Boolean = true,
         val hideCompilations: Boolean = false,
         val hideStashCompilations: Boolean = false,
+        val stashCompilationFilterSignature: String = "0",
         val hideVr: Boolean = false,
         val hideUpcoming: Boolean = false,
         val studioFilterSignature: String = "",
@@ -1604,6 +1657,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         val blockMalePerformers: Boolean = true,
         val hideCompilations: Boolean = false,
         val hideStashCompilations: Boolean = false,
+        val stashCompilationFilterSignature: String = "0",
         val hideVr: Boolean = false,
         val hideUpcoming: Boolean = false,
         val studioFilterSignature: String = "",
@@ -3245,6 +3299,62 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         return "${currentSettings.enableStudioFilter}|$blockedNames|$blockedIds"
     }
 
+    fun buildStashCompilationFilterSignature(currentSettings: SettingsEntity = settings.value): String {
+        return com.example.data.util.CompilationFilterPolicy.buildSignature(
+            enabled = currentSettings.hideStashCompilations,
+            keywords = currentSettings.compilationExcludedKeywords
+        )
+    }
+
+    fun setHideStashCompilations(enabled: Boolean) {
+        updateSettings { it.copy(hideStashCompilations = enabled) }
+    }
+
+    fun addCompilationExcludedKeyword(
+        rawInput: String
+    ): com.example.data.util.CompilationFilterPolicy.AddKeywordResult {
+        var result: com.example.data.util.CompilationFilterPolicy.AddKeywordResult =
+            com.example.data.util.CompilationFilterPolicy.AddKeywordResult.Empty
+        updateSettings { prev ->
+            val evaluated = com.example.data.util.CompilationFilterPolicy.addKeyword(
+                existing = prev.compilationExcludedKeywords,
+                rawInput = rawInput
+            )
+            result = evaluated
+            if (evaluated is com.example.data.util.CompilationFilterPolicy.AddKeywordResult.Added) {
+                prev.copy(compilationExcludedKeywords = evaluated.updated)
+            } else {
+                prev
+            }
+        }
+        return result
+    }
+
+    fun removeCompilationExcludedKeyword(keyword: String) {
+        updateSettings { prev ->
+            val updated = com.example.data.util.CompilationFilterPolicy.removeKeyword(
+                existing = prev.compilationExcludedKeywords,
+                keywordToRemove = keyword
+            )
+            if (updated == prev.compilationExcludedKeywords) {
+                prev
+            } else {
+                prev.copy(compilationExcludedKeywords = updated)
+            }
+        }
+    }
+
+    fun resetCompilationExcludedKeywords() {
+        updateSettings { prev ->
+            val defaults = com.example.data.util.CompilationFilterPolicy.DEFAULT_KEYWORDS
+            if (prev.compilationExcludedKeywords == defaults) {
+                prev
+            } else {
+                prev.copy(compilationExcludedKeywords = defaults)
+            }
+        }
+    }
+
     fun isStudioBlocked(
         studioId: String?,
         studioName: String?,
@@ -3296,8 +3406,13 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         currentSettings: SettingsEntity = settings.value
     ): List<StashScene> {
         val studioFiltered = applyStudioFilter(rawScenes, currentSettings)
-        val compilationFiltered = if (currentSettings.hideStashCompilations) {
-            studioFiltered.filterNot { StashDbApiService.isStashDbCompilationTitleScene(it) }
+        val compilationKeywords = com.example.data.util.CompilationFilterPolicy.sanitizeKeywords(
+            currentSettings.compilationExcludedKeywords
+        )
+        val compilationFiltered = if (currentSettings.hideStashCompilations && compilationKeywords.isNotEmpty()) {
+            studioFiltered.filterNot {
+                StashDbApiService.isStashDbCompilationTitleScene(it, compilationKeywords)
+            }
         } else {
             studioFiltered
         }
@@ -3326,22 +3441,51 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    private fun filterCachedScreenScenes(
+        baseRaw: List<StashScene>,
+        currentSettings: SettingsEntity,
+        effectiveHideStash: Boolean,
+        hideJavCompilations: Boolean,
+        hideJavVr: Boolean,
+        isJavStash: Boolean
+    ): List<StashScene> {
+        val filterSettings = if (effectiveHideStash == currentSettings.hideStashCompilations) {
+            currentSettings
+        } else {
+            currentSettings.copy(hideStashCompilations = effectiveHideStash)
+        }
+        val baseFiltered = applySceneFilters(baseRaw, filterSettings)
+        val applyJavFilters = isJavStash && (hideJavCompilations || hideJavVr)
+        val applyUpcoming = currentSettings.hideUpcomingJavScenes
+        if (!applyJavFilters && !applyUpcoming) return baseFiltered
+        val todayKey = if (applyUpcoming) com.example.data.util.SceneReleasePolicy.currentLocalDateKey() else 0
+        return baseFiltered.filterNot { scene ->
+            (applyJavFilters && hideJavCompilations && StashDbApiService.isCompilationScene(scene)) ||
+                (applyJavFilters && hideJavVr && StashDbApiService.isVrScene(scene)) ||
+                (applyUpcoming && com.example.data.util.SceneReleasePolicy.isUpcomingScene(scene, todayKey))
+        }
+    }
+
     private fun refreshActorScreenCaches(currentSettings: SettingsEntity = settings.value) {
         val newSignature = buildStudioFilterSignature(currentSettings)
+        val compilationSig = buildStashCompilationFilterSignature(currentSettings)
+        val isStashCompActive = compilationSig != "0"
         val keys = synchronized(actorScreenCache) { actorScreenCache.keys.toList() }
         for (key in keys) {
             val entry = actorScreenCache[key] ?: continue
             val baseRaw = entry.rawScenes.ifEmpty { entry.scenes }
-            val effectiveHideStash = !entry.isJavStash && !entry.isPornhubMode && currentSettings.hideStashCompilations
+            val effectiveHideStash = !entry.isJavStash && !entry.isPornhubMode && isStashCompActive
             val filtered = if (entry.isPornhubMode) {
                 baseRaw
             } else {
-                val filterSettings = if (effectiveHideStash == currentSettings.hideStashCompilations) {
-                    currentSettings
-                } else {
-                    currentSettings.copy(hideStashCompilations = false)
-                }
-                applySceneFilters(baseRaw, filterSettings)
+                filterCachedScreenScenes(
+                    baseRaw = baseRaw,
+                    currentSettings = currentSettings,
+                    effectiveHideStash = effectiveHideStash,
+                    hideJavCompilations = entry.hideCompilations,
+                    hideJavVr = entry.hideVr,
+                    isJavStash = entry.isJavStash
+                )
             }
             synchronized(actorScreenCache) {
                 if (actorScreenCache[key] !== entry) return@synchronized
@@ -3354,6 +3498,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                         rawScenes = storedRaw,
                         blockMalePerformers = currentSettings.blockMalePerformers,
                         hideStashCompilations = effectiveHideStash,
+                        stashCompilationFilterSignature = if (effectiveHideStash) compilationSig else "0",
                         hideUpcoming = currentSettings.hideUpcomingJavScenes,
                         studioFilterSignature = newSignature
                     )
@@ -3364,17 +3509,21 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     private fun refreshStudioScreenCaches(currentSettings: SettingsEntity = settings.value) {
         val newSignature = buildStudioFilterSignature(currentSettings)
+        val compilationSig = buildStashCompilationFilterSignature(currentSettings)
+        val isStashCompActive = compilationSig != "0"
         val keys = synchronized(studioScreenCache) { studioScreenCache.keys.toList() }
         for (key in keys) {
             val entry = studioScreenCache[key] ?: continue
             val baseRaw = entry.rawScenes.ifEmpty { entry.scenes }
-            val effectiveHideStash = !entry.isJavStash && currentSettings.hideStashCompilations
-            val filterSettings = if (effectiveHideStash == currentSettings.hideStashCompilations) {
-                currentSettings
-            } else {
-                currentSettings.copy(hideStashCompilations = false)
-            }
-            val filtered = applySceneFilters(baseRaw, filterSettings)
+            val effectiveHideStash = !entry.isJavStash && isStashCompActive
+            val filtered = filterCachedScreenScenes(
+                baseRaw = baseRaw,
+                currentSettings = currentSettings,
+                effectiveHideStash = effectiveHideStash,
+                hideJavCompilations = entry.hideCompilations,
+                hideJavVr = entry.hideVr,
+                isJavStash = entry.isJavStash
+            )
             synchronized(studioScreenCache) {
                 if (studioScreenCache[key] !== entry) return@synchronized
                 if (filtered.isEmpty() && entry.canLoadMore) {
@@ -3386,6 +3535,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                         rawScenes = storedRaw,
                         blockMalePerformers = currentSettings.blockMalePerformers,
                         hideStashCompilations = effectiveHideStash,
+                        stashCompilationFilterSignature = if (effectiveHideStash) compilationSig else "0",
                         hideUpcoming = currentSettings.hideUpcomingJavScenes,
                         studioFilterSignature = newSignature
                     )
@@ -3396,17 +3546,21 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     private fun refreshTagScreenCaches(currentSettings: SettingsEntity = settings.value) {
         val newSignature = buildStudioFilterSignature(currentSettings)
+        val compilationSig = buildStashCompilationFilterSignature(currentSettings)
+        val isStashCompActive = compilationSig != "0"
         val keys = synchronized(tagScreenCache) { tagScreenCache.keys.toList() }
         for (key in keys) {
             val entry = tagScreenCache[key] ?: continue
             val baseRaw = entry.rawScenes.ifEmpty { entry.scenes }
-            val effectiveHideStash = !entry.isJavStash && currentSettings.hideStashCompilations
-            val filterSettings = if (effectiveHideStash == currentSettings.hideStashCompilations) {
-                currentSettings
-            } else {
-                currentSettings.copy(hideStashCompilations = false)
-            }
-            val filtered = applySceneFilters(baseRaw, filterSettings)
+            val effectiveHideStash = !entry.isJavStash && isStashCompActive
+            val filtered = filterCachedScreenScenes(
+                baseRaw = baseRaw,
+                currentSettings = currentSettings,
+                effectiveHideStash = effectiveHideStash,
+                hideJavCompilations = entry.hideCompilations,
+                hideJavVr = entry.hideVr,
+                isJavStash = entry.isJavStash
+            )
             synchronized(tagScreenCache) {
                 if (tagScreenCache[key] !== entry) return@synchronized
                 if (filtered.isEmpty() && entry.canLoadMore) {
@@ -3418,6 +3572,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                         rawScenes = storedRaw,
                         blockMalePerformers = currentSettings.blockMalePerformers,
                         hideStashCompilations = effectiveHideStash,
+                        stashCompilationFilterSignature = if (effectiveHideStash) compilationSig else "0",
                         hideUpcoming = currentSettings.hideUpcomingJavScenes,
                         studioFilterSignature = newSignature
                     )
@@ -3633,9 +3788,17 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     val allLinks = repository.allLinks.stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
     val allActors = repository.allActors.stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
     val allStudios = repository.allStudios.stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+    private val cachedStartupSettingsSnapshot: SettingsEntity = loadCachedStartupSettingsSync()
+    @Volatile
+    private var hasReceivedRoomSettings: Boolean = false
+    @Volatile
+    private var latestAuthoritativeSettings: SettingsEntity? = null
+
     val settings: StateFlow<SettingsEntity> = repository.settings
         .map { it ?: SettingsEntity() }
         .onEach { emitted ->
+            latestAuthoritativeSettings = emitted
+            hasReceivedRoomSettings = true
             synchronized(settingsUpdateLock) {
                 if (pendingSettingsWriteCount == 0) {
                     latestSettingsWriteCandidate = emitted
@@ -3643,14 +3806,19 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             }
             persistStartupSettingsSnapshot(emitted)
         }
-        .stateIn(viewModelScope, SharingStarted.Eagerly, loadCachedStartupSettingsSync())
+        .stateIn(viewModelScope, SharingStarted.Eagerly, cachedStartupSettingsSnapshot)
 
     val allNotifications = combine(
         repository.allNotifications,
         settings
     ) { list, currentSettings ->
-        if (currentSettings.hideStashCompilations) {
-            list.filterNot { StashDbApiService.isStashDbCompilationTitleNotification(it) }
+        val compilationKeywords = com.example.data.util.CompilationFilterPolicy.sanitizeKeywords(
+            currentSettings.compilationExcludedKeywords
+        )
+        if (currentSettings.hideStashCompilations && compilationKeywords.isNotEmpty()) {
+            list.filterNot {
+                StashDbApiService.isStashDbCompilationTitleNotification(it, compilationKeywords)
+            }
         } else {
             list
         }
@@ -3960,12 +4128,29 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             pawchiveSavedSortOption = pawchiveSavedSortOption.value.name,
             kanimeSavedSortOption = kanimeSavedSortOption.value.name,
             manhwaSavedSortOption = manhwaSavedSortOption.value.name,
+            ekentaiSavedSortOption = ekentaiSavedSortOption.value.name,
+            onlyhavenPostGridColumns = _onlyhavenPostGridColumns.value.coerceIn(2, 4),
+            pawchivePostGridColumns = _pawchivePostGridColumns.value.coerceIn(2, 4),
             customPornhubCatalogues = _customPornhubCatalogues.value,
             customXhamsterCatalogues = _customXhamsterCatalogues.value,
             deletedCatalogIds = _deletedCatalogIds.value,
             perPornhubProfileSortModes = perPhStrings,
             perXhamsterProfileSortModes = perXhSortStrings,
-            perXhamsterProfileQualityFilters = perXhQualityStrings
+            perXhamsterProfileQualityFilters = perXhQualityStrings,
+            ekentaiReadingProgress = _ekentaiReadingProgress.value.entries
+                .take(250)
+                .associate { it.key to it.value.coerceAtLeast(0) },
+            manhwaReadingProgress = _manhwaReadingProgress.value.entries
+                .take(250)
+                .associate { (k, v) ->
+                    k to com.example.util.ManhwaProgressSnapshot(
+                        chapterUrl = v.chapterUrl,
+                        chapterTitle = v.chapterTitle,
+                        pageIndex = v.pageIndex.coerceAtLeast(0),
+                        pageScrollOffset = v.pageScrollOffset.coerceAtLeast(0),
+                        updatedAtMs = v.updatedAtMs
+                    )
+                }
         )
     }
 
@@ -4086,6 +4271,99 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             .getOrNull()?.let { kanimeSavedSortOption.value = it }
         runCatching { com.example.ui.screens.ManhwaSavedSortOption.valueOf(uiPrefs.manhwaSavedSortOption) }
             .getOrNull()?.let { manhwaSavedSortOption.value = it }
+        runCatching { com.example.ui.screens.EKentaiSavedSortOption.valueOf(uiPrefs.ekentaiSavedSortOption) }
+            .getOrNull()?.let { restoredSort ->
+                ekentaiSavedSortOption.value = restoredSort
+                runCatching {
+                    getApplication<Application>()
+                        .getSharedPreferences("ekentai_saved_prefs", Context.MODE_PRIVATE)
+                        .edit()
+                        .putString("ekentai_saved_sort", restoredSort.name)
+                        .apply()
+                }
+            }
+        val restoredOhGrid = uiPrefs.onlyhavenPostGridColumns.coerceIn(2, 4)
+        val restoredPwGrid = uiPrefs.pawchivePostGridColumns.coerceIn(2, 4)
+        _onlyhavenPostGridColumns.value = restoredOhGrid
+        _pawchivePostGridColumns.value = restoredPwGrid
+        runCatching {
+            getApplication<Application>()
+                .getSharedPreferences("onlyhaven_saved_posts_prefs", Context.MODE_PRIVATE)
+                .edit()
+                .putInt("onlyhaven_posts_grid_columns", restoredOhGrid)
+                .putInt("pawchive_post_grid_columns_v2", restoredPwGrid)
+                .apply()
+        }
+        val nextEkentaiProgress = if (replaceAll) {
+            LinkedHashMap<String, Int>()
+        } else {
+            LinkedHashMap(_ekentaiReadingProgress.value)
+        }
+        uiPrefs.ekentaiReadingProgress.forEach { (k, v) ->
+            if (k.isNotBlank()) {
+                val safeV = v.coerceAtLeast(0)
+                val existing = nextEkentaiProgress[k]
+                nextEkentaiProgress[k] = if (replaceAll || existing == null) safeV else maxOf(existing, safeV)
+            }
+        }
+        while (nextEkentaiProgress.size > 250) {
+            val oldestKey = nextEkentaiProgress.keys.firstOrNull() ?: break
+            nextEkentaiProgress.remove(oldestKey)
+        }
+        if (replaceAll || uiPrefs.ekentaiReadingProgress.isNotEmpty()) {
+            _ekentaiReadingProgress.value = nextEkentaiProgress
+            if (commitSynchronously) {
+                persistEKentaiReadingProgressSync(nextEkentaiProgress)
+            } else {
+                viewModelScope.launch(Dispatchers.IO) {
+                    persistEKentaiReadingProgressSync(nextEkentaiProgress)
+                }
+            }
+        }
+
+        val nextManhwaProgress = if (replaceAll) {
+            LinkedHashMap<String, ManhwaReadingProgress>()
+        } else {
+            LinkedHashMap(_manhwaReadingProgress.value)
+        }
+        uiPrefs.manhwaReadingProgress.forEach { (k, v) ->
+            if (k.isNotBlank() && v.chapterUrl.isNotBlank()) {
+                val incoming = ManhwaReadingProgress(
+                    chapterUrl = v.chapterUrl.trim(),
+                    chapterTitle = v.chapterTitle.trim(),
+                    pageIndex = v.pageIndex.coerceAtLeast(0),
+                    pageScrollOffset = v.pageScrollOffset.coerceAtLeast(0),
+                    updatedAtMs = v.updatedAtMs
+                )
+                val existing = nextManhwaProgress[k]
+                nextManhwaProgress[k] = if (replaceAll || existing == null) {
+                    incoming
+                } else {
+                    when {
+                        incoming.updatedAtMs > existing.updatedAtMs -> incoming
+                        incoming.updatedAtMs < existing.updatedAtMs -> existing
+                        incoming.pageIndex > existing.pageIndex -> incoming
+                        incoming.pageIndex < existing.pageIndex -> existing
+                        incoming.pageScrollOffset >= existing.pageScrollOffset -> incoming
+                        else -> existing
+                    }
+                }
+            }
+        }
+        while (nextManhwaProgress.size > 250) {
+            val oldestKey = nextManhwaProgress.keys.firstOrNull() ?: break
+            nextManhwaProgress.remove(oldestKey)
+        }
+        if (replaceAll || uiPrefs.manhwaReadingProgress.isNotEmpty()) {
+            _manhwaReadingProgress.value = nextManhwaProgress
+            if (commitSynchronously) {
+                persistManhwaReadingProgressSnapshot(nextManhwaProgress)
+            } else {
+                viewModelScope.launch(Dispatchers.IO) {
+                    persistManhwaReadingProgressSnapshot(nextManhwaProgress)
+                }
+            }
+        }
         if (replaceAll) {
             perEntitySceneSortModes.clear()
         }
@@ -5104,6 +5382,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     private fun commitSettingsUpdate(prev: SettingsEntity, newSettings: SettingsEntity) {
         val writeGen = settingsWriteGeneration.incrementAndGet()
+        latestAuthoritativeSettings = newSettings
         if (prev.realDebridApiKey != newSettings.realDebridApiKey ||
             prev.torboxApiKey != newSettings.torboxApiKey ||
             prev.debridOrder != newSettings.debridOrder
@@ -5145,7 +5424,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             prev.blockedStudioNames != newSettings.blockedStudioNames ||
             prev.blockedStudioIds != newSettings.blockedStudioIds
         val releaseFilterChanged = prev.hideUpcomingJavScenes != newSettings.hideUpcomingJavScenes
-        val compilationFilterChanged = prev.hideStashCompilations != newSettings.hideStashCompilations
+        val compilationFilterChanged =
+            buildStashCompilationFilterSignature(prev) != buildStashCompilationFilterSignature(newSettings)
         if (prev.blockMalePerformers != newSettings.blockMalePerformers ||
             studioFilterChanged ||
             releaseFilterChanged ||
@@ -8654,6 +8934,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 .edit()
                 .putInt("onlyhaven_posts_grid_columns", coerced)
                 .apply()
+            scheduleAutoCloudSync(immediate = false)
         }
     }
 
@@ -9531,6 +9812,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     .putInt("pawchive_post_grid_columns_v2", coerced)
                     .apply()
             }
+            scheduleAutoCloudSync(immediate = false)
         }
     }
 
@@ -11259,6 +11541,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             }
             persistManhwaReadingProgressSnapshot(_manhwaReadingProgress.value)
         }
+        if (!isUnchanged) {
+            scheduleAutoCloudSync(immediate = false)
+        }
     }
 
     private fun persistManhwaReadingProgressSnapshot(snapshot: Map<String, ManhwaReadingProgress>) {
@@ -11823,6 +12108,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             }
             persistEKentaiReadingProgressSync(_ekentaiReadingProgress.value)
         }
+        if (!isUnchanged) {
+            scheduleAutoCloudSync(immediate = false)
+        }
     }
 
     private fun persistEKentaiReadingProgressSync(snapshot: Map<String, Int>) {
@@ -12108,6 +12396,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     .apply()
             }
         }
+        if (prev != option) {
+            scheduleAutoCloudSync(immediate = false)
+        }
         val prevServerSort = if (prev == com.example.ui.screens.EKentaiSavedSortOption.POSTED_TIME) {
             com.example.network.EKentaiFavoritesSortMode.POSTED_TIME
         } else {
@@ -12340,6 +12631,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private fun loadSavedEKentaiItems() {
         viewModelScope.launch(Dispatchers.IO) {
             try {
+                com.example.network.EKentaiScraper.initialize(getApplication())
                 val prefs = getApplication<Application>().getSharedPreferences("ekentai_saved_prefs", Context.MODE_PRIVATE)
                 prefs.getString("ekentai_saved_sort", null)?.let { sortName ->
                     val mapped = when (sortName) {
@@ -13226,7 +13518,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                         blockMalePerformers = currentSettings.blockMalePerformers,
                         sortMode = com.example.network.StashSceneSortMode.RELEASE_DATE,
                         isJavStash = actor.isJavStash,
-                        hideCompilations = currentSettings.hideStashCompilations,
+                        hideCompilations = false,
                         lightweight = false,
                         bypassCache = force
                     )
@@ -14448,7 +14740,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             hideCompilations.toString(),
             hideVr.toString(),
             currentSettings.hideUpcomingJavScenes.toString(),
-            currentSettings.hideStashCompilations.toString()
+            buildStashCompilationFilterSignature(currentSettings)
         ).joinToString("|")
     }
 
@@ -16202,10 +16494,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     private fun startPeriodicNotificationMonitor() {
-        NotificationSyncMetadata.initialize(getApplication())
-        NotificationSyncScheduler.ensurePeriodicSyncScheduled(getApplication())
-
         viewModelScope.launch(Dispatchers.IO) {
+            com.example.ui.startup.StartupSessionCoordinator.awaitInitialRevealOrTimeout(3_000L)
+            NotificationSyncMetadata.initialize(getApplication())
+            NotificationSyncScheduler.ensurePeriodicSyncScheduled(getApplication())
             com.example.data.util.SceneNotificationHelper.ensureChannelCreated(getApplication())
             // Await initial startup catalog sync completion; avoid firing a redundant duplicate sync 8s later
             _hasStartedInitialSavedCatalogsSync.first { it }
@@ -16469,8 +16761,14 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     }
                 }
 
-                val eligibleCandidates = if (settings.value.hideStashCompilations) {
-                    candidates.filterNot { StashDbApiService.isStashDbCompilationTitleScene(it.scene) }
+                val notifSettings = settings.value
+                val compilationKeywords = com.example.data.util.CompilationFilterPolicy.sanitizeKeywords(
+                    notifSettings.compilationExcludedKeywords
+                )
+                val eligibleCandidates = if (notifSettings.hideStashCompilations && compilationKeywords.isNotEmpty()) {
+                    candidates.filterNot {
+                        StashDbApiService.isStashDbCompilationTitleScene(it.scene, compilationKeywords)
+                    }
                 } else {
                     candidates
                 }
@@ -18736,7 +19034,6 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         loadKanimeHistoryItems()
         loadSavedManhwaItems()
         loadManhwaReadingProgress()
-        com.example.network.EKentaiScraper.initialize(getApplication())
         loadSavedEKentaiItems()
         loadEKentaiReadingProgress()
         loadSupabaseSyncPrefs()
@@ -18778,7 +19075,11 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     if (!_hasUnlockedThisSession) {
                         _isAppLocked.value = true
                     }
-                } else if (!currentSettings.isPasscodeEnabled) {
+                } else if (
+                    !currentSettings.isPasscodeEnabled &&
+                    hasReceivedRoomSettings &&
+                    currentSettings !== cachedStartupSettingsSnapshot
+                ) {
                     _isAppLocked.value = false
                 }
                 val prev = lastFilterSettings
@@ -18788,7 +19089,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     prev.blockedStudioNames != currentSettings.blockedStudioNames ||
                     prev.blockedStudioIds != currentSettings.blockedStudioIds ||
                     prev.hideUpcomingJavScenes != currentSettings.hideUpcomingJavScenes ||
-                    prev.hideStashCompilations != currentSettings.hideStashCompilations ||
+                    buildStashCompilationFilterSignature(prev) != buildStashCompilationFilterSignature(currentSettings) ||
                     prev.disabledCatalogIds != currentSettings.disabledCatalogIds
                 if (filterSettingsChanged) {
                     lastFilterSettings = currentSettings

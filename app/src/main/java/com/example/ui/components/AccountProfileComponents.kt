@@ -573,7 +573,7 @@ fun AccountProfileEditorBottomSheet(
         },
         dismissEnabled = !isValidating,
         shape = sheetShape,
-        containerColor = colors.cardContainer,
+        containerColor = colors.sheetBackground,
         contentColor = colors.textPrimary,
         scrimColor = Color.Black.copy(alpha = 0.54f),
         dragHandle = {

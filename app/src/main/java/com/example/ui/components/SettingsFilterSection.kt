@@ -8,9 +8,12 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -18,14 +21,17 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.R
+import com.example.data.util.CompilationFilterPolicy
 import com.example.ui.theme.icons.AppIconRole
 import com.example.ui.theme.icons.appIcon
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun SettingsFilterSection(
     modifier: Modifier = Modifier,
@@ -35,6 +41,12 @@ fun SettingsFilterSection(
     onBlockMalePerformersChange: (Boolean) -> Unit = {},
     hideStashCompilations: Boolean = false,
     onHideStashCompilationsChange: (Boolean) -> Unit = {},
+    compilationExcludedKeywords: List<String> = CompilationFilterPolicy.DEFAULT_KEYWORDS,
+    onAddCompilationKeyword: (String) -> CompilationFilterPolicy.AddKeywordResult = {
+        CompilationFilterPolicy.addKeyword(compilationExcludedKeywords, it)
+    },
+    onRemoveCompilationKeyword: (String) -> Unit = {},
+    onResetCompilationKeywords: () -> Unit = {},
     showUpcomingReleasesToggle: Boolean = false,
     hideUpcomingJavScenes: Boolean = false,
     onHideUpcomingJavScenesChange: (Boolean) -> Unit = {},
@@ -88,6 +100,53 @@ fun SettingsFilterSection(
         }
 
         // 2. StashDB Scenes Filter
+        val sanitizedKeywords = remember(compilationExcludedKeywords) {
+            CompilationFilterPolicy.sanitizeKeywords(compilationExcludedKeywords)
+        }
+        val isDefaultKeywords = remember(sanitizedKeywords) {
+            CompilationFilterPolicy.isDefaultKeywords(sanitizedKeywords)
+        }
+        var draftKeyword by rememberSaveable { mutableStateOf("") }
+        var inlineKeywordError by rememberSaveable { mutableStateOf<String?>(null) }
+
+        val errorShort = stringResource(
+            R.string.settings_filter_excluded_keywords_error_short,
+            CompilationFilterPolicy.MIN_KEYWORD_LENGTH
+        )
+        val errorLong = stringResource(
+            R.string.settings_filter_excluded_keywords_error_long,
+            CompilationFilterPolicy.MAX_KEYWORD_LENGTH
+        )
+        val errorDuplicate = stringResource(R.string.settings_filter_excluded_keywords_error_duplicate)
+        val errorLimit = stringResource(
+            R.string.settings_filter_excluded_keywords_error_limit,
+            CompilationFilterPolicy.MAX_KEYWORDS
+        )
+
+        val submitKeyword: () -> Unit = {
+            when (onAddCompilationKeyword(draftKeyword)) {
+                is CompilationFilterPolicy.AddKeywordResult.Added -> {
+                    draftKeyword = ""
+                    inlineKeywordError = null
+                }
+                CompilationFilterPolicy.AddKeywordResult.Empty -> {
+                    inlineKeywordError = null
+                }
+                CompilationFilterPolicy.AddKeywordResult.TooShort -> {
+                    inlineKeywordError = errorShort
+                }
+                CompilationFilterPolicy.AddKeywordResult.TooLong -> {
+                    inlineKeywordError = errorLong
+                }
+                CompilationFilterPolicy.AddKeywordResult.Duplicate -> {
+                    inlineKeywordError = errorDuplicate
+                }
+                CompilationFilterPolicy.AddKeywordResult.LimitReached -> {
+                    inlineKeywordError = errorLimit
+                }
+            }
+        }
+
         Column {
             SettingsSectionHeader(
                 text = stringResource(R.string.settings_filter_scenes_section)
@@ -105,6 +164,195 @@ fun SettingsFilterSection(
                     onClick = { onHideStashCompilationsChange(!hideStashCompilations) },
                     modifier = Modifier.testTag("hide_compilation_row")
                 )
+
+                SettingsDivider()
+
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(
+                            horizontal = SettingsTokens.RowHorizontalPadding,
+                            vertical = 14.dp
+                        )
+                        .settingsAnimateContentSize(),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = stringResource(
+                                R.string.settings_filter_excluded_keywords_label,
+                                sanitizedKeywords.size
+                            ),
+                            style = MaterialTheme.typography.labelLarge.copy(
+                                fontSize = 13.5.sp,
+                                fontWeight = FontWeight.SemiBold
+                            ),
+                            color = settingsColors.textSecondary
+                        )
+                        if (!isDefaultKeywords) {
+                            TextButton(
+                                onClick = {
+                                    inlineKeywordError = null
+                                    onResetCompilationKeywords()
+                                },
+                                modifier = Modifier
+                                    .heightIn(min = 48.dp)
+                                    .testTag("reset_compilation_keywords_button"),
+                                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 0.dp)
+                            ) {
+                                Text(
+                                    text = stringResource(R.string.settings_filter_excluded_keywords_reset),
+                                    color = settingsColors.textPrimary,
+                                    fontSize = 13.sp,
+                                    fontWeight = FontWeight.SemiBold
+                                )
+                            }
+                        }
+                    }
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        SettingsCapsuleTextField(
+                            value = draftKeyword,
+                            onValueChange = { updated ->
+                                if (updated.length <= 120) {
+                                    draftKeyword = updated
+                                    if (inlineKeywordError != null) {
+                                        inlineKeywordError = null
+                                    }
+                                }
+                            },
+                            placeholder = stringResource(R.string.settings_filter_excluded_keywords_placeholder),
+                            colors = settingsColors,
+                            isError = inlineKeywordError != null,
+                            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+                            keyboardActions = KeyboardActions(onDone = { submitKeyword() }),
+                            modifier = Modifier
+                                .weight(1f)
+                                .testTag("compilation_keyword_input")
+                        )
+
+                        val canSubmit = draftKeyword.trim().isNotEmpty()
+                        IconButton(
+                            onClick = submitKeyword,
+                            enabled = canSubmit,
+                            modifier = Modifier.testTag("add_compilation_keyword_button")
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(40.dp)
+                                    .clip(CircleShape)
+                                    .background(
+                                        if (canSubmit) settingsColors.primaryButtonBg
+                                        else settingsColors.buttonContainer
+                                    ),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Icon(
+                                    imageVector = appIcon(AppIconRole.ADD),
+                                    contentDescription = stringResource(
+                                        R.string.settings_filter_excluded_keywords_add_cd
+                                    ),
+                                    tint = if (canSubmit) settingsColors.primaryButtonText
+                                    else settingsColors.textSecondary,
+                                    modifier = Modifier.size(20.dp)
+                                )
+                            }
+                        }
+                    }
+
+                    val errorMessage = inlineKeywordError
+                    if (errorMessage != null) {
+                        Text(
+                            text = errorMessage,
+                            style = MaterialTheme.typography.bodySmall.copy(
+                                fontSize = 12.5.sp,
+                                fontWeight = FontWeight.Medium
+                            ),
+                            color = settingsColors.danger,
+                            modifier = Modifier
+                                .padding(horizontal = 6.dp)
+                                .testTag("compilation_keyword_error")
+                        )
+                    }
+
+                    if (sanitizedKeywords.isEmpty()) {
+                        Text(
+                            text = stringResource(R.string.settings_filter_excluded_keywords_empty),
+                            style = MaterialTheme.typography.bodySmall.copy(
+                                fontSize = 13.sp,
+                                lineHeight = 18.sp
+                            ),
+                            color = settingsColors.textSecondary,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(vertical = 4.dp)
+                                .testTag("compilation_keywords_empty_state")
+                        )
+                    } else {
+                        FlowRow(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            sanitizedKeywords.forEach { keyword ->
+                                val removeLabel = stringResource(
+                                    R.string.settings_filter_excluded_keywords_remove_cd,
+                                    keyword
+                                )
+                                Row(
+                                    modifier = Modifier
+                                        .clip(CircleShape)
+                                        .background(settingsColors.buttonContainer)
+                                        .padding(start = 16.dp, end = 2.dp)
+                                        .testTag("compilation_keyword_chip_$keyword"),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Text(
+                                        text = keyword,
+                                        style = MaterialTheme.typography.bodyMedium.copy(
+                                            fontSize = 13.5.sp,
+                                            fontWeight = FontWeight.Medium
+                                        ),
+                                        color = settingsColors.textPrimary,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                        modifier = Modifier.widthIn(max = 220.dp)
+                                    )
+                                    Box(
+                                        modifier = Modifier
+                                            .minimumInteractiveComponentSize()
+                                            .size(32.dp)
+                                            .clip(CircleShape)
+                                            .clickable(
+                                                role = Role.Button,
+                                                onClickLabel = removeLabel
+                                            ) {
+                                                inlineKeywordError = null
+                                                onRemoveCompilationKeyword(keyword)
+                                            }
+                                            .testTag("remove_compilation_keyword_$keyword"),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        Icon(
+                                            imageVector = appIcon(AppIconRole.CANCEL_CLOSE),
+                                            contentDescription = removeLabel,
+                                            tint = settingsColors.textSecondary,
+                                            modifier = Modifier.size(16.dp)
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
             }
             SettingsFooterCaption(
                 text = stringResource(R.string.settings_filter_hide_compilation_caption)

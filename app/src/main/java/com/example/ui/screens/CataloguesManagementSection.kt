@@ -2694,7 +2694,7 @@ fun SceneCardStudioActionsBottomSheet(
             }
             onDismiss()
         },
-        containerColor = sheetColors.background,
+        containerColor = sheetColors.sheetBackground,
         contentColor = sheetColors.textPrimary,
         shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
         scrimColor = Color.Black.copy(alpha = if (sheetColors.isLight) 0.40f else 0.65f),
@@ -3020,7 +3020,7 @@ fun StudioLogoCustomizerBottomSheet(
     val sheetColors = rememberSettingsColors()
     com.example.ui.components.UnifiedAnimatedBottomSheet(
         onDismissRequest = onDismiss,
-        containerColor = sheetColors.background,
+        containerColor = sheetColors.sheetBackground,
         contentColor = sheetColors.textPrimary,
         shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
         scrimColor = Color.Black.copy(alpha = if (sheetColors.isLight) 0.40f else 0.65f),
@@ -3908,7 +3908,7 @@ private fun AddCatalogueBottomSheet(
     val settingsColors = rememberSettingsColors()
     com.example.ui.components.UnifiedAnimatedBottomSheet(
         onDismissRequest = onDismiss,
-        containerColor = settingsColors.background,
+        containerColor = settingsColors.sheetBackground,
         contentColor = settingsColors.textPrimary,
         shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
         scrimColor = Color.Black.copy(alpha = if (settingsColors.isLight) 0.40f else 0.65f),

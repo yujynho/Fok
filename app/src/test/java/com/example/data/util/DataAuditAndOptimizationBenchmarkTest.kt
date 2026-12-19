@@ -22,6 +22,7 @@ import com.example.network.StashScene
 import com.example.network.StashSceneLink
 import com.example.ui.MainViewModel
 import com.example.util.CloudBackupCodec
+import com.example.util.ManhwaProgressSnapshot
 import com.example.util.VaultUiPreferences
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
@@ -436,9 +437,35 @@ class DataAuditAndOptimizationBenchmarkTest {
                 "exportVsLegacy=-${"%.1f".format(totalReductionVsLegacyPct)}%)"
         )
 
-        // Verify v4 version marker and absence of static `up` bloat in envelope inner JSON
+        // Verify v4 version marker and measure static `up` compatibility dictionary overhead
         val env = JSONObject(encoded.payload)
         assertEquals(4, env.getInt("gv"))
+        val rawGzDecoded = java.util.zip.GZIPInputStream(
+            java.io.ByteArrayInputStream(Base64.decode(env.getString("gz"), Base64.NO_WRAP))
+        ).bufferedReader(Charsets.UTF_8).use { it.readText() }
+        val innerJson = JSONObject(rawGzDecoded)
+        assertTrue(innerJson.has("up"))
+        val withoutUp = JSONObject(rawGzDecoded).apply { remove("up") }.toString()
+        val withoutUpGz = ByteArrayOutputStream().also { baos ->
+            object : GZIPOutputStream(baos) {
+                init {
+                    def.setLevel(java.util.zip.Deflater.BEST_COMPRESSION)
+                }
+            }.use { it.write(withoutUp.toByteArray(Charsets.UTF_8)) }
+        }.toByteArray()
+        val withoutUpEnvBytes = JSONObject().apply {
+            put("gv", 4)
+            put("h", CloudBackupCodec.sha256Hex(withoutUp.toByteArray(Charsets.UTF_8)).take(32))
+            put("gz", Base64.encodeToString(withoutUpGz, Base64.NO_WRAP))
+        }.toString().toByteArray(Charsets.UTF_8).size
+        println(
+            "AUDIT_UP_OVERHEAD: innerJsonWithUp=${rawGzDecoded.toByteArray(Charsets.UTF_8).size}B, " +
+                "innerJsonWithoutUp=${withoutUp.toByteArray(Charsets.UTF_8).size}B, " +
+                "envWithUp=${supabasePayloadBytes}B, envWithoutUp=${withoutUpEnvBytes}B " +
+                "(upCostEnv=${supabasePayloadBytes - withoutUpEnvBytes}B), " +
+                "gzWithUp=${localExportGzipBytes}B, gzWithoutUp=${withoutUpGz.size}B " +
+                "(upCostGz=${localExportGzipBytes - withoutUpGz.size}B)"
+        )
         assertTrue(localExportGzipBytes < supabasePayloadBytes)
         assertTrue(supabasePayloadBytes < encoded.minifiedJsonBytes)
 
@@ -491,7 +518,10 @@ class DataAuditAndOptimizationBenchmarkTest {
             assertTrue(s.logoOnDetails)
             assertTrue(s.showHeaderIconCircles)
             assertFalse(s.hideHomeCatalogSortLabels)
-            assertEquals("{\"stash_featured\":\"My Featured\",\"pornhub_main\":\"PH Feed\"}", s.customCatalogNamesJson)
+            val decodedCcn = JSONObject(s.customCatalogNamesJson)
+            assertEquals("My Featured", decodedCcn.getString("stash_featured"))
+            assertEquals("PH Feed", decodedCcn.getString("pornhub_main"))
+            assertEquals(2, decodedCcn.length())
             assertEquals("monochrome", s.accentColorHex)
 
             // New VaultUiPreferences fields
@@ -739,6 +769,436 @@ class DataAuditAndOptimizationBenchmarkTest {
         val legacyFile = File(app.filesDir, "vault_snapshots_v1.json")
         assertTrue(gzFile.exists())
         assertFalse(legacyFile.exists())
+    }
+
+    @Test
+    fun fullSettings55Fields_andAll25UiPrefs_andCompactionInvariants_roundTripLosslessly() {
+        val allNonDefaultSettings = SettingsEntity(
+            currentTheme = "Light",
+            accentColorHex = "monochrome",
+            torboxApiKey = "tb_key_1",
+            realDebridApiKey = "rd_key_2",
+            stashDbApiKey = "stash_key_3",
+            javstashApiKey = "jav_key_4",
+            geminiApiKey = "gem_key_5",
+            blurCovers = true,
+            betaTestPrivacy = true,
+            defaultAspectRatio = "2:3",
+            adaptiveCoverAspectRatio = false,
+            showManagementCards = false,
+            enableVideoPlayerGestures = false,
+            lockInlinePlayerPortrait = false,
+            transitionStyle = 2,
+            debridOrder = "TORBOX_FIRST",
+            enableStudioFilter = false,
+            blockMalePerformers = false,
+            hideStashCompilations = true,
+            compilationExcludedKeywords = listOf("Best Of", "Compilation", "Anthology", "BTS"),
+            blockedStudioNames = listOf("Bad Studio A", "Bad Studio B"),
+            blockedStudioIds = listOf("bad-id-1", "bad-id-2"),
+            navBarHeightDp = 64,
+            navBarTransparency = 0.6000000238418579f,
+            navBarBlurDp = 18,
+            navBarActiveTabBlurDp = 12,
+            navBarActiveTabIntensity = 0.30000001192092896f,
+            navBarStyle = "MOCHY_FROSTED",
+            catalogOrder = listOf("pornhub_main", "stash_featured"),
+            disabledCatalogIds = listOf("sexmex_main"),
+            logoOnLandscape = false,
+            javstashLogoOnLandscape = true,
+            logoOnDetails = false,
+            showSceneDurationBadge = false,
+            studioLogoConfigsJson = """{"vixen":{"corner":"BOTTOM_LEFT","scale":1.2500001,"shadowIntensity":0.45,"shadowColorHex":"#000000","enabled":true},"brazzers":{"corner":"BOTTOM_LEFT","scale":1.0,"shadowIntensity":0.45,"shadowColorHex":"#000000","enabled":true},"studio-custom":{"bg":"#112233","shadowColorHex":"#000000","textColorHex":"#FFFFFF"}}""",
+            cardDepthConfigJson = """{"enabled":true,"intensity":0.45}""",
+            edgeEffectEnabled = true,
+            iconStyle = "BOLD",
+            enableSubtitleCat = false,
+            preferredCaptionLang = "ar",
+            enableAiCaptionFallback = false,
+            translateDescriptions = false,
+            descriptionTargetLang = "fr",
+            manhwaTranslationTargetLang = "en",
+            manhwaTranslationProvider = "GEMINI",
+            hideUpcomingJavScenes = true,
+            highQualityJavPhotoset = true,
+            showKanimeCatalogIcons = true,
+            showSavedPerformerHeartBadge = false,
+            animationDurationMs = 350,
+            showHeaderIconCircles = true,
+            hideHomeCatalogSortLabels = false,
+            customCatalogNamesJson = """{"pornhub_main":"PH VIP","stash_featured":"Top Stash"}""",
+            heroModeEnabled = true,
+            heroDisplayStyle = "CARD_STAGE",
+            heroCatalogIds = listOf("stash_featured", "pornhub_main")
+        )
+
+        val fullUiPrefs = VaultUiPreferences(
+            javHideCompilations = true,
+            javHideVr = true,
+            actorManagementSort = "MOST_RECENT",
+            actorManagementJavOnly = true,
+            studioManagementSort = "NAME_ZA",
+            actorSceneSortMode = "TRENDING",
+            studioSceneSortMode = "DURATION",
+            perEntitySceneSortModes = mapOf("b_entity" to "POPULARITY", "a_entity" to "DURATION"),
+            vaultSortMode = "CARD_AZ",
+            bookmarksSortMode = "CARD_OLDEST",
+            savedCreatorsSortOption = "ALPHABETICAL",
+            pawchiveSavedSortOption = "RECENTLY_ADDED",
+            kanimeSavedSortOption = "ALPHABETICAL",
+            manhwaSavedSortOption = "ALPHABETICAL",
+            ekentaiSavedSortOption = "POSTED_TIME",
+            onlyhavenPostGridColumns = 2,
+            pawchivePostGridColumns = 4,
+            customPornhubCatalogues = listOf(
+                CustomPornhubCatalogue(
+                    id = "ph-c1",
+                    modelName = "PH Model",
+                    profileUrl = "https://www.pornhub.com/model/ph-model",
+                    avatarUrl = "https://ei.phncdn.com/avatar.jpg"
+                )
+            ),
+            customXhamsterCatalogues = listOf(
+                CustomXhamsterCatalogue(
+                    id = "xh-c1",
+                    modelName = "XH Model",
+                    profileUrl = "https://xhamster.com/creators/xh-model",
+                    avatarUrl = "https://cdn.example/xh.jpg"
+                )
+            ),
+            deletedCatalogIds = setOf("del_b", "del_a"),
+            perPornhubProfileSortModes = mapOf("ph2" to "MOST_VIEWED", "ph1" to "NEWEST"),
+            perXhamsterProfileSortModes = mapOf("xh2" to "TOP_RATED", "xh1" to "MOST_VIEWED"),
+            perXhamsterProfileQualityFilters = mapOf("xh2" to "4K", "xh1" to "HD"),
+            ekentaiReadingProgress = mapOf("222_bbb" to 42, "111_aaa" to 15),
+            manhwaReadingProgress = mapOf(
+                "series_b" to ManhwaProgressSnapshot(
+                    chapterUrl = "https://manhwabtt.com/manga/series-b/ch-12",
+                    chapterTitle = "Chapter 12",
+                    pageIndex = 8,
+                    pageScrollOffset = 240,
+                    updatedAtMs = 1_750_100_000_000L
+                ),
+                "series_a" to ManhwaProgressSnapshot(
+                    chapterUrl = "https://manhwabtt.com/manga/series-a/ch-3",
+                    chapterTitle = "Chapter 3",
+                    pageIndex = 2,
+                    pageScrollOffset = 0,
+                    updatedAtMs = 1_750_090_000_000L
+                )
+            )
+        )
+
+        val sceneWithDupTags = StashScene(
+            id = "custom_tag_scene",
+            title = "Tag Dedupe Scene",
+            tagNames = listOf("4K", "  4K  ", "", "HD", "Feature", "HD")
+        )
+
+        val videoPostWithRepeatedCaption = OnlyhavenSavedPost(
+            id = "oh-cap-1",
+            mediaItem = OnlyhavenMediaItem(
+                id = "m-cap-0",
+                sha256 = "cap_sha_0",
+                kind = "video",
+                mimeType = "video/mp4",
+                originalFilename = "cap.mp4",
+                width = 1920,
+                height = 1080,
+                durationMs = 30_000L,
+                thumbnailUrl = "https://img.coomer.st/thumbnail/data/cap.jpg",
+                originalUrl = "https://n1.coomer.st/data/cap.mp4",
+                postCaption = "Shared long caption across attachments",
+                postId = "cap-post-1",
+                postAttachments = listOf(
+                    OnlyhavenMediaItem(
+                        id = "m-cap-0",
+                        sha256 = "cap_sha_0",
+                        kind = "video",
+                        mimeType = "video/mp4",
+                        originalFilename = "cap.mp4",
+                        width = 1920,
+                        height = 1080,
+                        durationMs = 30_000L,
+                        thumbnailUrl = "https://img.coomer.st/thumbnail/data/cap.jpg",
+                        originalUrl = "https://n1.coomer.st/data/cap.mp4",
+                        postCaption = "Shared long caption across attachments",
+                        postId = "cap-post-1"
+                    ),
+                    OnlyhavenMediaItem(
+                        id = "m-cap-1",
+                        sha256 = "cap_sha_1",
+                        kind = "video",
+                        mimeType = "video/mp4",
+                        originalFilename = "cap2.mp4",
+                        width = 1920,
+                        height = 1080,
+                        durationMs = 15_000L,
+                        thumbnailUrl = "https://img.coomer.st/thumbnail/data/cap2.jpg",
+                        originalUrl = "https://n1.coomer.st/data/cap2.mp4",
+                        postCaption = "Shared long caption across attachments",
+                        postId = "cap-post-1"
+                    )
+                )
+            ),
+            creatorId = "c1",
+            creatorName = "creator1",
+            creatorDisplayName = "Creator 1",
+            creatorService = "onlyfans"
+        )
+
+        val encoded = CloudBackupCodec.encode(
+            links = emptyList(),
+            actors = emptyList(),
+            studios = emptyList(),
+            bookmarkedIds = emptySet(),
+            savedCatalogScenes = listOf(sceneWithDupTags),
+            settings = allNonDefaultSettings,
+            savedOnlyhavenPosts = listOf(videoPostWithRepeatedCaption),
+            uiPrefs = fullUiPrefs
+        )
+
+        println(
+            "AUDIT_RICH_SETTINGS_55_AND_UIPREFS_25: minifiedJson=${encoded.minifiedJsonBytes}B, " +
+                "supabaseEnvelope=${encoded.payload.toByteArray(Charsets.UTF_8).size}B, " +
+                "slcRaw=${allNonDefaultSettings.studioLogoConfigsJson.length}B"
+        )
+
+        // Inspect compacted inner JSON
+        val env = JSONObject(encoded.payload)
+        val innerStr = if (env.has("gz")) {
+            java.util.zip.GZIPInputStream(
+                java.io.ByteArrayInputStream(Base64.decode(env.getString("gz"), Base64.NO_WRAP))
+            ).bufferedReader(Charsets.UTF_8).use { it.readText() }
+        } else {
+            encoded.payload
+        }
+        val inner = JSONObject(innerStr)
+        val stObj = inner.getJSONObject("st")
+
+        // Verify unescaped nested JSONObject for slc/cdc/ccn, default StudioLogoConfig stripped, dead shadowColorHex stripped, unknown keys preserved
+        val slc = stObj.getJSONObject("slc")
+        println("AUDIT_SLC_COMPACT: slcCompacted=${slc.toString().length}B")
+        assertTrue(slc.has("vixen"))
+        assertFalse(slc.has("brazzers"))
+        assertTrue(slc.has("studio-custom"))
+        val vixenObj = slc.getJSONObject("vixen")
+        assertEquals(1, vixenObj.length())
+        assertEquals(1.25, vixenObj.getDouble("scale"), 0.0001)
+        val studioCustom = slc.getJSONObject("studio-custom")
+        assertFalse(studioCustom.has("shadowColorHex"))
+        assertEquals("#112233", studioCustom.getString("bg"))
+        assertTrue(stObj.get("cdc") is JSONObject)
+        assertTrue(stObj.get("ccn") is JSONObject)
+
+        // Verify IEEE-754 float noise eliminated
+        assertEquals("0.6", stObj.get("nt").toString())
+        assertEquals("0.3", stObj.get("nai").toString())
+
+        // Verify default video/mp4 mimeType omitted on wire
+        val op0 = inner.getJSONArray("op").getJSONObject(0)
+        assertFalse(op0.getJSONObject("m").has("mt"))
+
+        // Verify self-attachment is '@' and child attachment does not duplicate parent postCaption
+        val attArr = op0.getJSONObject("m").getJSONArray("att")
+        assertEquals("@", attArr.getString(0))
+        val att1 = attArr.getJSONObject(1)
+        assertFalse(att1.has("cap"))
+
+        // Verify decoded round-trip fidelity for ALL 55 syncable SettingsEntity fields
+        val decoded = CloudBackupCodec.decode(encoded.payload).getOrThrow()
+        val rs = decoded.settings!!
+        assertEquals(allNonDefaultSettings.currentTheme, rs.currentTheme)
+        assertEquals(allNonDefaultSettings.accentColorHex, rs.accentColorHex)
+        assertEquals(allNonDefaultSettings.torboxApiKey, rs.torboxApiKey)
+        assertEquals(allNonDefaultSettings.realDebridApiKey, rs.realDebridApiKey)
+        assertEquals(allNonDefaultSettings.stashDbApiKey, rs.stashDbApiKey)
+        assertEquals(allNonDefaultSettings.javstashApiKey, rs.javstashApiKey)
+        assertEquals(allNonDefaultSettings.geminiApiKey, rs.geminiApiKey)
+        assertEquals(allNonDefaultSettings.blurCovers, rs.blurCovers)
+        assertEquals(allNonDefaultSettings.betaTestPrivacy, rs.betaTestPrivacy)
+        assertEquals(allNonDefaultSettings.defaultAspectRatio, rs.defaultAspectRatio)
+        assertEquals(allNonDefaultSettings.adaptiveCoverAspectRatio, rs.adaptiveCoverAspectRatio)
+        assertEquals(allNonDefaultSettings.showManagementCards, rs.showManagementCards)
+        assertEquals(allNonDefaultSettings.enableVideoPlayerGestures, rs.enableVideoPlayerGestures)
+        assertEquals(allNonDefaultSettings.lockInlinePlayerPortrait, rs.lockInlinePlayerPortrait)
+        assertEquals(allNonDefaultSettings.transitionStyle, rs.transitionStyle)
+        assertEquals(allNonDefaultSettings.debridOrder, rs.debridOrder)
+        assertEquals(allNonDefaultSettings.enableStudioFilter, rs.enableStudioFilter)
+        assertEquals(allNonDefaultSettings.blockMalePerformers, rs.blockMalePerformers)
+        assertEquals(allNonDefaultSettings.hideStashCompilations, rs.hideStashCompilations)
+        assertEquals(allNonDefaultSettings.compilationExcludedKeywords, rs.compilationExcludedKeywords)
+        assertEquals(allNonDefaultSettings.blockedStudioNames, rs.blockedStudioNames)
+        assertEquals(allNonDefaultSettings.blockedStudioIds, rs.blockedStudioIds)
+        assertEquals(allNonDefaultSettings.navBarHeightDp, rs.navBarHeightDp)
+        assertEquals(0.6f, rs.navBarTransparency, 0.001f)
+        assertEquals(allNonDefaultSettings.navBarBlurDp, rs.navBarBlurDp)
+        assertEquals(allNonDefaultSettings.navBarActiveTabBlurDp, rs.navBarActiveTabBlurDp)
+        assertEquals(0.3f, rs.navBarActiveTabIntensity, 0.001f)
+        assertEquals(allNonDefaultSettings.navBarStyle, rs.navBarStyle)
+        assertEquals(allNonDefaultSettings.catalogOrder, rs.catalogOrder)
+        assertEquals(allNonDefaultSettings.disabledCatalogIds, rs.disabledCatalogIds)
+        assertEquals(allNonDefaultSettings.logoOnLandscape, rs.logoOnLandscape)
+        assertEquals(allNonDefaultSettings.javstashLogoOnLandscape, rs.javstashLogoOnLandscape)
+        assertEquals(allNonDefaultSettings.logoOnDetails, rs.logoOnDetails)
+        assertEquals(allNonDefaultSettings.showSceneDurationBadge, rs.showSceneDurationBadge)
+        val decodedSlcRoot = JSONObject(rs.studioLogoConfigsJson)
+        assertEquals(1.25, decodedSlcRoot.getJSONObject("vixen").getDouble("scale"), 0.001)
+        val decodedSlcCustom = decodedSlcRoot.getJSONObject("studio-custom")
+        assertEquals("#112233", decodedSlcCustom.getString("bg"))
+        assertEquals("#FFFFFF", decodedSlcCustom.getString("textColorHex"))
+        assertEquals(JSONObject(allNonDefaultSettings.cardDepthConfigJson).toString(), JSONObject(rs.cardDepthConfigJson).toString())
+        assertEquals(allNonDefaultSettings.edgeEffectEnabled, rs.edgeEffectEnabled)
+        assertEquals(allNonDefaultSettings.iconStyle, rs.iconStyle)
+        assertEquals(allNonDefaultSettings.enableSubtitleCat, rs.enableSubtitleCat)
+        assertEquals(allNonDefaultSettings.preferredCaptionLang, rs.preferredCaptionLang)
+        assertEquals(allNonDefaultSettings.enableAiCaptionFallback, rs.enableAiCaptionFallback)
+        assertEquals(allNonDefaultSettings.translateDescriptions, rs.translateDescriptions)
+        assertEquals(allNonDefaultSettings.descriptionTargetLang, rs.descriptionTargetLang)
+        assertEquals(allNonDefaultSettings.manhwaTranslationTargetLang, rs.manhwaTranslationTargetLang)
+        assertEquals(allNonDefaultSettings.manhwaTranslationProvider, rs.manhwaTranslationProvider)
+        assertEquals(allNonDefaultSettings.hideUpcomingJavScenes, rs.hideUpcomingJavScenes)
+        assertEquals(allNonDefaultSettings.highQualityJavPhotoset, rs.highQualityJavPhotoset)
+        assertEquals(allNonDefaultSettings.showKanimeCatalogIcons, rs.showKanimeCatalogIcons)
+        assertEquals(allNonDefaultSettings.showSavedPerformerHeartBadge, rs.showSavedPerformerHeartBadge)
+        assertEquals(allNonDefaultSettings.animationDurationMs, rs.animationDurationMs)
+        assertEquals(allNonDefaultSettings.showHeaderIconCircles, rs.showHeaderIconCircles)
+        assertEquals(allNonDefaultSettings.hideHomeCatalogSortLabels, rs.hideHomeCatalogSortLabels)
+        assertEquals("PH VIP", JSONObject(rs.customCatalogNamesJson).getString("pornhub_main"))
+        assertEquals("Top Stash", JSONObject(rs.customCatalogNamesJson).getString("stash_featured"))
+        assertEquals(allNonDefaultSettings.heroModeEnabled, rs.heroModeEnabled)
+        assertEquals(allNonDefaultSettings.heroDisplayStyle, rs.heroDisplayStyle)
+        assertEquals(allNonDefaultSettings.heroCatalogIds, rs.heroCatalogIds)
+
+        // Verify ALL 25 VaultUiPreferences fields
+        val rp = decoded.uiPrefs!!
+        assertEquals(fullUiPrefs.javHideCompilations, rp.javHideCompilations)
+        assertEquals(fullUiPrefs.javHideVr, rp.javHideVr)
+        assertEquals(fullUiPrefs.actorManagementSort, rp.actorManagementSort)
+        assertEquals(fullUiPrefs.actorManagementJavOnly, rp.actorManagementJavOnly)
+        assertEquals(fullUiPrefs.studioManagementSort, rp.studioManagementSort)
+        assertEquals(fullUiPrefs.actorSceneSortMode, rp.actorSceneSortMode)
+        assertEquals(fullUiPrefs.studioSceneSortMode, rp.studioSceneSortMode)
+        assertEquals(fullUiPrefs.perEntitySceneSortModes, rp.perEntitySceneSortModes)
+        assertEquals(fullUiPrefs.vaultSortMode, rp.vaultSortMode)
+        assertEquals(fullUiPrefs.bookmarksSortMode, rp.bookmarksSortMode)
+        assertEquals(fullUiPrefs.savedCreatorsSortOption, rp.savedCreatorsSortOption)
+        assertEquals(fullUiPrefs.pawchiveSavedSortOption, rp.pawchiveSavedSortOption)
+        assertEquals(fullUiPrefs.kanimeSavedSortOption, rp.kanimeSavedSortOption)
+        assertEquals(fullUiPrefs.manhwaSavedSortOption, rp.manhwaSavedSortOption)
+        assertEquals(fullUiPrefs.ekentaiSavedSortOption, rp.ekentaiSavedSortOption)
+        assertEquals(fullUiPrefs.onlyhavenPostGridColumns, rp.onlyhavenPostGridColumns)
+        assertEquals(fullUiPrefs.pawchivePostGridColumns, rp.pawchivePostGridColumns)
+        assertEquals(fullUiPrefs.customPornhubCatalogues.size, rp.customPornhubCatalogues.size)
+        assertEquals(fullUiPrefs.customXhamsterCatalogues.size, rp.customXhamsterCatalogues.size)
+        assertEquals(fullUiPrefs.deletedCatalogIds, rp.deletedCatalogIds)
+        assertEquals(fullUiPrefs.perPornhubProfileSortModes, rp.perPornhubProfileSortModes)
+        assertEquals(fullUiPrefs.perXhamsterProfileSortModes, rp.perXhamsterProfileSortModes)
+        assertEquals(fullUiPrefs.perXhamsterProfileQualityFilters, rp.perXhamsterProfileQualityFilters)
+        assertEquals(fullUiPrefs.ekentaiReadingProgress, rp.ekentaiReadingProgress)
+        assertEquals(fullUiPrefs.manhwaReadingProgress, rp.manhwaReadingProgress)
+
+        // Verify deduped tags, reconstructed video/mp4 mimeType, and inherited postCaption
+        assertEquals(listOf("4K", "HD", "Feature"), decoded.savedCatalogScenes.first().tagNames)
+        val decodedOhp = decoded.savedOnlyhavenPosts.first()
+        assertEquals("video/mp4", decodedOhp.mediaItem.mimeType)
+        assertEquals("Shared long caption across attachments", decodedOhp.mediaItem.postAttachments[1].postCaption)
+
+        // Verify deterministic SHA-256 delta hash regardless of map insertion order
+        val reorderedPrefs = fullUiPrefs.copy(
+            perEntitySceneSortModes = linkedMapOf("a_entity" to "DURATION", "b_entity" to "POPULARITY"),
+            perPornhubProfileSortModes = linkedMapOf("ph1" to "NEWEST", "ph2" to "MOST_VIEWED"),
+            perXhamsterProfileSortModes = linkedMapOf("xh1" to "MOST_VIEWED", "xh2" to "TOP_RATED"),
+            perXhamsterProfileQualityFilters = linkedMapOf("xh1" to "HD", "xh2" to "4K"),
+            ekentaiReadingProgress = linkedMapOf("111_aaa" to 15, "222_bbb" to 42),
+            manhwaReadingProgress = linkedMapOf(
+                "series_a" to fullUiPrefs.manhwaReadingProgress.getValue("series_a"),
+                "series_b" to fullUiPrefs.manhwaReadingProgress.getValue("series_b")
+            )
+        )
+        val encodedReordered = CloudBackupCodec.encode(
+            links = emptyList(),
+            actors = emptyList(),
+            studios = emptyList(),
+            bookmarkedIds = emptySet(),
+            savedCatalogScenes = listOf(sceneWithDupTags),
+            settings = allNonDefaultSettings,
+            savedOnlyhavenPosts = listOf(videoPostWithRepeatedCaption),
+            uiPrefs = reorderedPrefs
+        )
+        assertEquals(encoded.payloadHash, encodedReordered.payloadHash)
+    }
+
+    @Test
+    fun smartMerge_andMainViewModel_preserveReadingProgressAndGridPrefs() {
+        val local = com.example.util.DecodedBackupData(
+            links = emptyList(),
+            actors = emptyList(),
+            studios = emptyList(),
+            bookmarkedIds = emptySet(),
+            savedCatalogScenes = emptyList(),
+            uiPrefs = VaultUiPreferences(
+                ekentaiSavedSortOption = "POSTED_TIME",
+                onlyhavenPostGridColumns = 2,
+                pawchivePostGridColumns = 4,
+                ekentaiReadingProgress = mapOf("g1_t1" to 18, "g2_t2" to 5),
+                manhwaReadingProgress = mapOf(
+                    "m1" to ManhwaProgressSnapshot("https://manhwabtt.com/m1/ch-5", "Ch 5", 4, 100, 2000L),
+                    "m2" to ManhwaProgressSnapshot("https://manhwabtt.com/m2/ch-1", "Ch 1", 2, 0, 1000L)
+                )
+            )
+        )
+        val remote = com.example.util.DecodedBackupData(
+            links = emptyList(),
+            actors = emptyList(),
+            studios = emptyList(),
+            bookmarkedIds = emptySet(),
+            savedCatalogScenes = emptyList(),
+            uiPrefs = VaultUiPreferences(
+                ekentaiReadingProgress = mapOf("g1_t1" to 9, "g2_t2" to 22, "g3_t3" to 3),
+                manhwaReadingProgress = mapOf(
+                    "m1" to ManhwaProgressSnapshot("https://manhwabtt.com/m1/ch-3", "Ch 3", 1, 0, 1500L),
+                    "m2" to ManhwaProgressSnapshot("https://manhwabtt.com/m2/ch-4", "Ch 4", 9, 50, 3000L)
+                )
+            )
+        )
+        val merged = CloudSyncSafetyEngine.smartMergeBackup(
+            local = local,
+            remote = remote,
+            preferCloudSettingsWhenLocalUnchanged = true
+        )
+        val mp = merged.mergedData.uiPrefs!!
+        assertEquals("POSTED_TIME", mp.ekentaiSavedSortOption)
+        assertEquals(2, mp.onlyhavenPostGridColumns)
+        assertEquals(4, mp.pawchivePostGridColumns)
+        assertEquals(18, mp.ekentaiReadingProgress["g1_t1"])
+        assertEquals(22, mp.ekentaiReadingProgress["g2_t2"])
+        assertEquals(3, mp.ekentaiReadingProgress["g3_t3"])
+        assertEquals("https://manhwabtt.com/m1/ch-5", mp.manhwaReadingProgress["m1"]?.chapterUrl)
+        assertEquals("https://manhwabtt.com/m2/ch-4", mp.manhwaReadingProgress["m2"]?.chapterUrl)
+
+        // End-to-end MainViewModel import -> re-export verification for the 5 newly synced fields
+        runBlocking {
+            val vm = MainViewModel(app)
+            val exportBytes = CloudBackupCodec.encodeToGzipBytes(
+                links = emptyList(),
+                actors = emptyList(),
+                studios = emptyList(),
+                bookmarkedIds = emptySet(),
+                savedCatalogScenes = emptyList(),
+                settings = SettingsEntity(navBarStyle = "MOCHY_FROSTED"),
+                uiPrefs = local.uiPrefs
+            ).gzipBytes
+            assertTrue(vm.importBackupBytes(exportBytes, triggerAutoSync = false).isSuccess)
+            val reDecoded = CloudBackupCodec.decodeBytes(vm.exportDataBytes()).getOrThrow()
+            val rp = reDecoded.uiPrefs!!
+            assertEquals("POSTED_TIME", rp.ekentaiSavedSortOption)
+            assertEquals(2, rp.onlyhavenPostGridColumns)
+            assertEquals(4, rp.pawchivePostGridColumns)
+            assertEquals(18, rp.ekentaiReadingProgress["g1_t1"])
+            assertEquals("https://manhwabtt.com/m1/ch-5", rp.manhwaReadingProgress["m1"]?.chapterUrl)
+            assertEquals("MOCHY_FROSTED", reDecoded.settings?.navBarStyle)
+        }
     }
 
     private data class FixtureBundle(

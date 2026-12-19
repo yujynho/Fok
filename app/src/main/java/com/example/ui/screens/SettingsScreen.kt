@@ -67,7 +67,9 @@ private fun SettingsSection.isNotificationSection(): Boolean = this == SettingsS
 private fun SettingsSection.isInputSection(): Boolean = this == SettingsSection.PROFILE ||
     this == SettingsSection.INTEGRATIONS_DEBRID ||
     this == SettingsSection.INTEGRATIONS_METADATA ||
-    this == SettingsSection.INTEGRATIONS_AI
+    this == SettingsSection.INTEGRATIONS_AI ||
+    this == SettingsSection.CATALOGUES_FILTERS ||
+    this == SettingsSection.HERO_MODE
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -753,7 +755,17 @@ fun SettingsScreen(
                                     },
                                     hideStashCompilations = currentSettings.hideStashCompilations,
                                     onHideStashCompilationsChange = { next ->
-                                        viewModel.updateSettings { it.copy(hideStashCompilations = next) }
+                                        viewModel.setHideStashCompilations(next)
+                                    },
+                                    compilationExcludedKeywords = currentSettings.compilationExcludedKeywords,
+                                    onAddCompilationKeyword = { raw ->
+                                        viewModel.addCompilationExcludedKeyword(raw)
+                                    },
+                                    onRemoveCompilationKeyword = { keyword ->
+                                        viewModel.removeCompilationExcludedKeyword(keyword)
+                                    },
+                                    onResetCompilationKeywords = {
+                                        viewModel.resetCompilationExcludedKeywords()
                                     },
                                     showUpcomingReleasesToggle = true,
                                     hideUpcomingJavScenes = currentSettings.hideUpcomingJavScenes,

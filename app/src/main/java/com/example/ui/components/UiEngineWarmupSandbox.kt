@@ -8,13 +8,13 @@ import androidx.compose.runtime.withFrameNanos
 import com.example.data.local.entity.SettingsEntity
 
 /**
- * Lightweight VSYNC startup settlement bridge replacing the heavy synthetic offscreen
- * GPU/Haze/LazyGrid sandbox so cold start does not waste CPU/GPU/RAM compiling throwaway trees
- * while preserving the exact progress/completion contract for LoadingScreen.
+ * Lightweight 2-VSYNC startup settlement bridge ensuring the root composition and first
+ * raster frame commit cleanly before the splash exit starts, without wasting CPU/GPU/RAM
+ * on throwaway trees or flashing unreadable frame-by-frame status strings.
  */
 @Composable
 fun UiEngineWarmupSandbox(
-    settings: SettingsEntity,
+    @Suppress("UNUSED_PARAMETER") settings: SettingsEntity,
     onProgressUpdate: (Float, String) -> Unit = { _, _ -> },
     onWarmupComplete: () -> Unit
 ) {
@@ -22,12 +22,10 @@ fun UiEngineWarmupSandbox(
     val latestOnComplete by rememberUpdatedState(onWarmupComplete)
 
     LaunchedEffect(Unit) {
-        latestOnProgress(0.45f, "Preparing interface…")
         withFrameNanos { }
-        latestOnProgress(0.82f, "Settling frame pipeline…")
+        latestOnProgress(0.55f, "")
         withFrameNanos { }
-        latestOnProgress(0.96f, "Ready")
-        withFrameNanos { }
+        latestOnProgress(0.92f, "")
         latestOnComplete()
     }
 }

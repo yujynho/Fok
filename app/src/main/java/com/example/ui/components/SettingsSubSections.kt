@@ -44,7 +44,7 @@ import kotlin.math.roundToInt
 @Composable
 fun SettingsMainMenu(
     modifier: Modifier = Modifier,
-    currentSettings: SettingsEntity,
+    @Suppress("UNUSED_PARAMETER") currentSettings: SettingsEntity,
     supabaseSyncState: com.example.ui.SupabaseSyncUiState = com.example.ui.SupabaseSyncUiState(),
     onNavigateTo: (SettingsSection) -> Unit
 ) {
@@ -119,34 +119,6 @@ fun SettingsMainMenu(
                 trailing = { SettingsNavigationChevron() },
                 onClick = { onNavigateTo(SettingsSection.CATALOGUES_MANAGEMENT) },
                 modifier = Modifier.testTag("settings_catalogues_row")
-            )
-            SettingsDivider()
-            val heroEnabledCount = currentSettings.heroCatalogIds
-                .asSequence()
-                .map { it.trim() }
-                .filter { it.isNotEmpty() }
-                .distinctBy { it.lowercase(java.util.Locale.US) }
-                .count()
-            val isHeroOn = currentSettings.heroModeEnabled &&
-                heroEnabledCount >= com.example.data.util.HeroModePolicy.MIN_CATALOGUES
-            SettingsRow(
-                title = stringResource(id = R.string.hero_mode_title),
-                subtitle = if (isHeroOn) {
-                    stringResource(id = R.string.hero_mode_summary_catalogues, heroEnabledCount)
-                } else {
-                    null
-                },
-                iconRole = AppIconRole.CAROUSEL,
-                trailing = {
-                    SettingsValueChevron(
-                        value = stringResource(
-                            id = if (isHeroOn) R.string.hero_mode_status_on else R.string.hero_mode_status_off
-                        ),
-                        colors = settingsColors
-                    )
-                },
-                onClick = { onNavigateTo(SettingsSection.HERO_MODE) },
-                modifier = Modifier.testTag("settings_hero_mode_row")
             )
             SettingsDivider()
             SettingsRow(

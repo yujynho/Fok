@@ -1043,7 +1043,7 @@ fun SavedScreen(
 
         com.example.ui.components.UnifiedAnimatedBottomSheet(
             onDismissRequest = dismissSheet,
-            containerColor = settingsColors.background,
+            containerColor = settingsColors.sheetBackground,
             contentColor = settingsColors.textPrimary,
             shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
             scrimColor = Color.Black.copy(alpha = if (settingsColors.isLight) 0.40f else 0.65f),

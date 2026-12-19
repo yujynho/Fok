@@ -2832,7 +2832,7 @@ object NotificationSyncEngine {
                 val sceneIdClean = canonicalSceneId(scene.id)
                 if (sceneIdClean.isEmpty()) continue
                 val isHiddenStashCompilation = settings.hideStashCompilations &&
-                    StashDbApiService.isStashDbCompilationTitleScene(scene)
+                    StashDbApiService.isStashDbCompilationTitleScene(scene, settings.compilationExcludedKeywords)
                 val releaseKey = SceneReleasePolicy.parseDateKey(scene.date)
                 if (releaseKey != null && releaseKey > todayDateKey) {
                     if (!isHiddenStashCompilation) {
@@ -2877,7 +2877,7 @@ object NotificationSyncEngine {
         val fetchedById = fetchedScenes.associateBy { canonicalSceneId(it.id) }
         for ((sceneIdClean, pendingItem) in existingPendingBySceneId) {
             val freshScene = fetchedById[sceneIdClean] ?: continue
-            if (settings.hideStashCompilations && StashDbApiService.isStashDbCompilationTitleScene(freshScene)) {
+            if (settings.hideStashCompilations && StashDbApiService.isStashDbCompilationTitleScene(freshScene, settings.compilationExcludedKeywords)) {
                 repository.deletePendingUpcomingById(pendingItem.id)
                 continue
             }
@@ -2903,7 +2903,7 @@ object NotificationSyncEngine {
         for (scene in newlyDiscovered) {
             val sceneIdClean = canonicalSceneId(scene.id)
             if (sceneIdClean.isEmpty()) continue
-            if (settings.hideStashCompilations && StashDbApiService.isStashDbCompilationTitleScene(scene)) {
+            if (settings.hideStashCompilations && StashDbApiService.isStashDbCompilationTitleScene(scene, settings.compilationExcludedKeywords)) {
                 existingPendingBySceneId[sceneIdClean]?.let {
                     repository.deletePendingUpcomingById(it.id)
                 }
@@ -3113,7 +3113,7 @@ object NotificationSyncEngine {
                     return@withLock
                 }
 
-                if (settings.hideStashCompilations && StashDbApiService.isStashDbCompilationTitlePendingRelease(item)) {
+                if (settings.hideStashCompilations && StashDbApiService.isStashDbCompilationTitlePendingRelease(item, settings.compilationExcludedKeywords)) {
                     repository.deletePendingUpcomingById(item.id)
                     return@withLock
                 }

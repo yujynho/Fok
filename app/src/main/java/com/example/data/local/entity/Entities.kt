@@ -111,6 +111,7 @@ data class SettingsEntity(
     val enableStudioFilter: Boolean = true,
     val blockMalePerformers: Boolean = true,
     val hideStashCompilations: Boolean = false,
+    val compilationExcludedKeywords: List<String> = com.example.data.util.CompilationFilterPolicy.DEFAULT_KEYWORDS,
     val blockedStudioNames: List<String> = emptyList(),
     val blockedStudioIds: List<String> = emptyList(),
     val navBarHeightDp: Int = 70,

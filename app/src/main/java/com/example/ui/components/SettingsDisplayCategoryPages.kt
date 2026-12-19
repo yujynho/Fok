@@ -523,11 +523,6 @@ fun SettingsDisplayHomePage(
                 GroupedCard {
                     SettingsRow(
                         title = stringResource(id = R.string.hero_mode_title),
-                        subtitle = if (isHeroOn) {
-                            stringResource(id = R.string.hero_mode_summary_catalogues, heroCatalogCount)
-                        } else {
-                            stringResource(id = R.string.hero_mode_toggle_subtitle_ready)
-                        },
                         iconRole = AppIconRole.CAROUSEL,
                         trailing = {
                             SettingsValueChevron(

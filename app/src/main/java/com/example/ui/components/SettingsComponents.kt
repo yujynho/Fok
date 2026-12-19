@@ -182,6 +182,11 @@ data class SettingsColors(
     val cardContainer: Color,
     val buttonContainer: Color,
     val fieldContainer: Color,
+    val sheetBackground: Color,
+    val sheetCardContainer: Color,
+    val sheetButtonContainer: Color,
+    val sheetFieldContainer: Color,
+    val sheetTopBorder: Color,
     val primaryButtonBg: Color,
     val primaryButtonText: Color,
     val divider: Color,
@@ -191,6 +196,68 @@ data class SettingsColors(
     val danger: Color
 )
 
+internal fun settingsColorsFor(isLight: Boolean, isAmoled: Boolean): SettingsColors {
+    return when {
+        isLight -> SettingsColors(
+            isLight = true,
+            background = Color(0xFFF2F2F7),
+            cardContainer = Color(0xFFFCFCFE),
+            buttonContainer = Color(0xFFE6E6EC),
+            fieldContainer = Color(0xFFEFEFF4),
+            sheetBackground = Color(0xFFFFFFFF),
+            sheetCardContainer = Color(0xFFF2F2F7),
+            sheetButtonContainer = Color(0xFFE8E8EE),
+            sheetFieldContainer = Color(0xFFEFEFF4),
+            sheetTopBorder = Color.Black.copy(alpha = 0.06f),
+            primaryButtonBg = Color(0xFF1C1C1E),
+            primaryButtonText = Color(0xFFFFFFFF),
+            divider = Color(0xFF3C3C43).copy(alpha = 0.10f),
+            textPrimary = Color(0xFF1C1C1E),
+            textSecondary = Color(0xFF636366),
+            chevron = Color(0xFFAEAEB2),
+            danger = Color(0xFFD93830)
+        )
+        isAmoled -> SettingsColors(
+            isLight = false,
+            background = Color(0xFF000000),
+            cardContainer = Color(0xFF161719),
+            buttonContainer = Color(0xFF222326),
+            fieldContainer = Color(0xFF0E0F11),
+            sheetBackground = Color(0xFF111215),
+            sheetCardContainer = Color(0xFF1B1C20),
+            sheetButtonContainer = Color(0xFF26272C),
+            sheetFieldContainer = Color(0xFF0A0B0D),
+            sheetTopBorder = Color.White.copy(alpha = 0.11f),
+            primaryButtonBg = Color(0xFFFFFFFF),
+            primaryButtonText = Color(0xFF111214),
+            divider = Color.White.copy(alpha = 0.08f),
+            textPrimary = Color(0xFFFFFFFF),
+            textSecondary = Color(0xFF9A9BA0),
+            chevron = Color(0xFF8A8B90),
+            danger = Color(0xFFE53935)
+        )
+        else -> SettingsColors(
+            isLight = false,
+            background = Color(0xFF151618),
+            cardContainer = Color(0xFF232426),
+            buttonContainer = Color(0xFF2C2D30),
+            fieldContainer = Color(0xFF1A1B1D),
+            sheetBackground = Color(0xFF1E1F23),
+            sheetCardContainer = Color(0xFF28292E),
+            sheetButtonContainer = Color(0xFF32343A),
+            sheetFieldContainer = Color(0xFF16171A),
+            sheetTopBorder = Color.White.copy(alpha = 0.08f),
+            primaryButtonBg = Color(0xFFFFFFFF),
+            primaryButtonText = Color(0xFF151618),
+            divider = Color.White.copy(alpha = 0.08f),
+            textPrimary = Color(0xFFFFFFFF),
+            textSecondary = Color(0xFF9A9BA0),
+            chevron = Color(0xFF8A8B90),
+            danger = Color(0xFFE53935)
+        )
+    }
+}
+
 @Composable
 fun rememberSettingsColors(): SettingsColors {
     val palette = LocalVaultPalette.current
@@ -199,50 +266,7 @@ fun rememberSettingsColors(): SettingsColors {
     val isAmoled = !isLight && palette.name.equals("amoled", ignoreCase = true)
 
     return remember(isLight, isAmoled) {
-        when {
-            isLight -> SettingsColors(
-                isLight = true,
-                background = Color(0xFFF2F2F7),
-                cardContainer = Color(0xFFFCFCFE),
-                buttonContainer = Color(0xFFE6E6EC),
-                fieldContainer = Color(0xFFEFEFF4),
-                primaryButtonBg = Color(0xFF1C1C1E),
-                primaryButtonText = Color(0xFFFFFFFF),
-                divider = Color(0xFF3C3C43).copy(alpha = 0.10f),
-                textPrimary = Color(0xFF1C1C1E),
-                textSecondary = Color(0xFF636366),
-                chevron = Color(0xFFAEAEB2),
-                danger = Color(0xFFD93830)
-            )
-            isAmoled -> SettingsColors(
-                isLight = false,
-                background = Color(0xFF000000),
-                cardContainer = Color(0xFF161719),
-                buttonContainer = Color(0xFF222326),
-                fieldContainer = Color(0xFF0E0F11),
-                primaryButtonBg = Color(0xFFFFFFFF),
-                primaryButtonText = Color(0xFF111214),
-                divider = Color.White.copy(alpha = 0.08f),
-                textPrimary = Color(0xFFFFFFFF),
-                textSecondary = Color(0xFF9A9BA0),
-                chevron = Color(0xFF8A8B90),
-                danger = Color(0xFFE53935)
-            )
-            else -> SettingsColors(
-                isLight = false,
-                background = Color(0xFF151618),
-                cardContainer = Color(0xFF232426),
-                buttonContainer = Color(0xFF2C2D30),
-                fieldContainer = Color(0xFF1A1B1D),
-                primaryButtonBg = Color(0xFFFFFFFF),
-                primaryButtonText = Color(0xFF151618),
-                divider = Color.White.copy(alpha = 0.08f),
-                textPrimary = Color(0xFFFFFFFF),
-                textSecondary = Color(0xFF9A9BA0),
-                chevron = Color(0xFF8A8B90),
-                danger = Color(0xFFE53935)
-            )
-        }
+        settingsColorsFor(isLight = isLight, isAmoled = isAmoled)
     }
 }
 
@@ -476,12 +500,17 @@ fun GroupedCard(
     content: @Composable ColumnScope.() -> Unit
 ) {
     val cardShape = RoundedCornerShape(SettingsTokens.CardRadius)
+    val resolvedCardColor = if (LocalBottomSheetDismiss.current != null) {
+        colors.sheetCardContainer
+    } else {
+        colors.cardContainer
+    }
 
     Column(
         modifier = modifier
             .fillMaxWidth()
             .clip(cardShape)
-            .background(colors.cardContainer)
+            .background(resolvedCardColor)
             .then(if (animateSize) Modifier.settingsAnimateContentSize() else Modifier)
             .padding(contentPadding),
         content = content
