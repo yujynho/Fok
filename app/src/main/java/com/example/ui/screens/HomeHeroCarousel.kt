@@ -7,7 +7,6 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsDraggedAsState
@@ -19,14 +18,11 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.defaultMinSize
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
@@ -37,9 +33,11 @@ import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
@@ -57,13 +55,14 @@ import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
@@ -79,8 +78,8 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
-import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -97,7 +96,6 @@ import coil.size.Precision
 import com.example.AppMemoryGuard
 import com.example.GoonyApplication
 import com.example.R
-import com.example.data.local.entity.HeroDisplayStyle
 import com.example.data.local.entity.StudioLogoConfig
 import com.example.data.local.entity.defaultStudioLogoConfigFor
 import com.example.data.local.entity.normalizeStudioConfigKey
@@ -114,12 +112,9 @@ import com.example.ui.components.HERO_WIPE_SLIDE_MILLIS
 import com.example.ui.components.HeroPageWipe
 import com.example.ui.components.HeroWipeBlurCache
 import com.example.ui.components.HeroWipeSlideEasing
-import com.example.ui.components.LocalCardEdgeEffectEnabled
 import com.example.ui.components.SettingsTokens
-import com.example.ui.components.cardEdgeEffect
 import com.example.ui.components.heroOffsetOf
 import com.example.ui.components.heroPageTextDrift
-import com.example.ui.components.heroPressBounce
 import com.example.ui.components.rememberSceneCoverRevealState
 import com.example.ui.components.sharedShimmerBackground
 import com.example.ui.theme.LocalBetaTestPrivacy
@@ -150,7 +145,6 @@ private enum class HeroContentState {
 @Composable
 fun HomeHeroSection(
     slides: List<HeroSlideItem>,
-    displayStyle: HeroDisplayStyle,
     isLoading: Boolean,
     isAutoScrollEnabled: Boolean,
     phaseProvider: () -> Float,
@@ -167,7 +161,6 @@ fun HomeHeroSection(
     }
 
     HeroFrameContainer(
-        displayStyle = displayStyle,
         modifier = modifier.testTag("home_hero_section")
     ) { shape ->
         Crossfade(
@@ -201,12 +194,10 @@ fun HomeHeroSection(
 
 @Composable
 fun HomeHeroSkeleton(
-    displayStyle: HeroDisplayStyle,
     phaseProvider: () -> Float,
     modifier: Modifier = Modifier
 ) {
     HeroFrameContainer(
-        displayStyle = displayStyle,
         modifier = modifier.testTag("home_hero_skeleton")
     ) {
         HomeHeroSkeletonContent(phaseProvider = phaseProvider)
@@ -215,48 +206,27 @@ fun HomeHeroSkeleton(
 
 @Composable
 private fun HeroFrameContainer(
-    displayStyle: HeroDisplayStyle,
     modifier: Modifier = Modifier,
     content: @Composable (shape: Shape) -> Unit
 ) {
-    val palette = LocalVaultPalette.current
-    val edgeEffectEnabled = LocalCardEdgeEffectEnabled.current
-    val isFullWidth = displayStyle == HeroDisplayStyle.FULL_WIDTH
-    val shape = remember(isFullWidth) {
-        if (isFullWidth) RectangleShape else RoundedCornerShape(HERO_CARD_STAGE_CORNER_RADIUS)
-    }
-
-    val outerModifier = if (isFullWidth) {
-        modifier.fillMaxWidth()
-    } else {
-        modifier
-            .fillMaxWidth()
-            .padding(horizontal = SettingsTokens.PageGutter)
-    }
+    val themeBg = MaterialTheme.colorScheme.background
+    val shape = remember { RoundedCornerShape(HERO_CARD_STAGE_CORNER_RADIUS) }
 
     Box(
-        modifier = outerModifier,
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(horizontal = SettingsTokens.PageGutter),
         contentAlignment = Alignment.Center
     ) {
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .then(if (isFullWidth) Modifier else Modifier.widthIn(max = HERO_CARD_STAGE_MAX_WIDTH))
+                .widthIn(max = HERO_CARD_STAGE_MAX_WIDTH)
                 .aspectRatio(HERO_ASPECT_RATIO)
                 .clip(shape)
                 .clipToBounds()
-                .background(palette.cardBg)
-                .then(
-                    if (isFullWidth) {
-                        Modifier
-                    } else {
-                        Modifier.cardEdgeEffect(
-                            enabled = edgeEffectEnabled,
-                            cornerRadiusDp = HERO_CARD_STAGE_CORNER_RADIUS.value
-                        )
-                    }
-                )
-                .testTag(if (isFullWidth) "home_hero_frame_full" else "home_hero_frame_card")
+                .background(themeBg)
+                .testTag("home_hero_frame_card")
         ) {
             content(shape)
         }
@@ -267,85 +237,60 @@ private fun HeroFrameContainer(
 private fun HomeHeroSkeletonContent(
     phaseProvider: () -> Float
 ) {
-    val palette = LocalVaultPalette.current
+    val themeBg = MaterialTheme.colorScheme.background
+    val isLightTheme = themeBg.luminance() > 0.5f
     val (baseColor, highlightColor) = rememberHomeShimmerColors()
-    val overlayPillBase = remember(palette.name, baseColor) {
+    val overlayBase = if (isLightTheme) {
+        Color.Black.copy(alpha = 0.12f)
+    } else {
         Color.White.copy(alpha = 0.16f)
     }
-    val overlayPillHighlight = remember(palette.name, highlightColor) {
+    val overlayHighlight = if (isLightTheme) {
+        Color.Black.copy(alpha = 0.22f)
+    } else {
         Color.White.copy(alpha = 0.30f)
     }
 
-    Box(
-        modifier = Modifier
-            .fillMaxSize()
-            .homeShimmerBackground(
-                phaseProvider = phaseProvider,
-                staggerIndex = 0,
-                baseColor = baseColor,
-                highlightColor = highlightColor
-            )
-    ) {
+    CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .background(
-                    Brush.verticalGradient(
-                        colorStops = arrayOf(
-                            0.0f to Color.Transparent,
-                            0.55f to Color.Black.copy(alpha = 0.18f),
-                            1.0f to Color.Black.copy(alpha = 0.54f)
-                        )
-                    )
+                .homeShimmerBackground(
+                    phaseProvider = phaseProvider,
+                    staggerIndex = 0,
+                    baseColor = baseColor,
+                    highlightColor = highlightColor
                 )
-        )
-        Row(
-            modifier = Modifier
-                .align(Alignment.BottomCenter)
-                .fillMaxWidth()
-                .padding(start = 16.dp, end = 16.dp, bottom = 26.dp),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
         ) {
             Box(
                 modifier = Modifier
+                    .align(Alignment.BottomStart)
+                    .padding(start = 16.dp, bottom = 16.dp)
                     .width(120.dp)
                     .height(26.dp)
                     .clip(RoundedCornerShape(7.dp))
                     .homeShimmerBackground(
                         phaseProvider = phaseProvider,
                         staggerIndex = 1,
-                        baseColor = overlayPillBase,
-                        highlightColor = overlayPillHighlight
+                        baseColor = overlayBase,
+                        highlightColor = overlayHighlight
                     )
             )
             Box(
                 modifier = Modifier
-                    .width(112.dp)
-                    .height(34.dp)
+                    .align(Alignment.BottomEnd)
+                    .padding(end = 16.dp, bottom = 16.dp)
+                    .width(46.dp)
+                    .height(11.dp)
                     .clip(CircleShape)
                     .homeShimmerBackground(
                         phaseProvider = phaseProvider,
                         staggerIndex = 2,
-                        baseColor = overlayPillBase,
-                        highlightColor = overlayPillHighlight
+                        baseColor = overlayBase,
+                        highlightColor = overlayHighlight
                     )
             )
         }
-        Box(
-            modifier = Modifier
-                .align(Alignment.BottomCenter)
-                .padding(bottom = 8.dp)
-                .width(46.dp)
-                .height(6.dp)
-                .clip(CircleShape)
-                .homeShimmerBackground(
-                    phaseProvider = phaseProvider,
-                    staggerIndex = 3,
-                    baseColor = overlayPillBase,
-                    highlightColor = overlayPillHighlight
-                )
-        )
     }
 }
 
@@ -355,7 +300,7 @@ private fun HomeHeroErrorContent(
 ) {
     val palette = LocalVaultPalette.current
     val haptic = LocalHapticFeedback.current
-    val isLight = palette.name.equals("light", ignoreCase = true)
+    val isLight = MaterialTheme.colorScheme.background.luminance() > 0.5f
     val retryBg = if (isLight) Color(0xFF1C1C1E) else Color.White
     val retryFg = if (isLight) Color.White else Color(0xFF111214)
 
@@ -489,22 +434,56 @@ private fun HomeHeroPagerContent(
             !isInspection &&
             !isMemoryConstrained
         val lowQualityBlur = isMemoryConstrained || HeroWipeBlurCache.defaultLowQuality
-        var detailsButtonWidthPx by remember { mutableIntStateOf(0) }
-        val logoEndClearance = remember(detailsButtonWidthPx, density) {
-            if (detailsButtonWidthPx > 0) {
-                with(density) { detailsButtonWidthPx.toDp() } + 26.dp
+        var indicatorsWidthPx by remember { mutableIntStateOf(0) }
+        val logoEndClearance = remember(indicatorsWidthPx, density, slideCount) {
+            if (slideCount <= 1) {
+                16.dp
+            } else if (indicatorsWidthPx > 0) {
+                with(density) { indicatorsWidthPx.toDp() } + 28.dp
             } else {
-                156.dp
+                104.dp
+            }
+        }
+
+        val slideIds = remember(slides) { slides.map { it.scene.id } }
+        var lastVisibleSceneId by remember { mutableStateOf(slides.firstOrNull()?.scene?.id) }
+        LaunchedEffect(pagerState, slideIds) {
+            snapshotFlow { pagerState.currentPage to pagerState.isScrollInProgress }.collect { (page, scrolling) ->
+                if (!scrolling && slideIds.isNotEmpty()) {
+                    val idx = ((page % slideIds.size) + slideIds.size) % slideIds.size
+                    lastVisibleSceneId = slideIds[idx]
+                }
+            }
+        }
+        LaunchedEffect(slideIds) {
+            if (!useInfiniteLoop || pagerState.isScrollInProgress) return@LaunchedEffect
+            val targetId = lastVisibleSceneId ?: return@LaunchedEffect
+            val newCount = slideIds.size
+            if (newCount <= 0) return@LaunchedEffect
+            val currentIdx = ((pagerState.currentPage % newCount) + newCount) % newCount
+            if (slideIds[currentIdx] != targetId) {
+                val desiredIdx = slideIds.indexOf(targetId)
+                if (desiredIdx >= 0) {
+                    val forward = (desiredIdx - currentIdx + newCount) % newCount
+                    val backward = forward - newCount
+                    val delta = if (abs(backward) < forward) backward else forward
+                    val targetPage = (pagerState.currentPage + delta).coerceIn(0, virtualCount - 1)
+                    pagerState.scrollToPage(targetPage)
+                }
             }
         }
 
         // Swiping bows the wipe edge into an arc; auto-advance keeps it straight.
         // Held as State so animating the curve never recomposes the pager root.
         var userSwipe by remember { mutableStateOf(false) }
-        LaunchedEffect(isDragged) { if (isDragged) userSwipe = true }
-        LaunchedEffect(pagerState) {
+        LaunchedEffect(pagerState, isDragged) {
+            if (isDragged) {
+                userSwipe = true
+            }
             snapshotFlow { pagerState.isScrollInProgress }.collect { inProgress ->
-                if (!inProgress) userSwipe = false
+                if (!inProgress && !isDragged) {
+                    userSwipe = false
+                }
             }
         }
         val wipeCurveState = animateFloatAsState(
@@ -542,10 +521,11 @@ private fun HomeHeroPagerContent(
             pagerSnapDistance = PagerSnapDistance.atMost(1)
         )
 
+        val themeBg = MaterialTheme.colorScheme.background
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .background(Color.Black)
+                .background(themeBg)
                 .graphicsLayer { clip = true }
         ) {
             HorizontalPager(
@@ -553,27 +533,26 @@ private fun HomeHeroPagerContent(
                 userScrollEnabled = useInfiniteLoop,
                 beyondViewportPageCount = if (useInfiniteLoop) 1 else 0,
                 flingBehavior = flingBehavior,
-                key = { page -> page },
+                key = { page ->
+                    val idx = ((page % slideCount) + slideCount) % slideCount
+                    "${page}_${slides[idx].scene.id}"
+                },
                 modifier = Modifier
                     .fillMaxSize()
                     .testTag("home_hero_pager")
             ) { page ->
                 val actualIndex = ((page % slideCount) + slideCount) % slideCount
-                val slide = slides[actualIndex]
+                val slide = slides.getOrNull(actualIndex) ?: return@HorizontalPager
                 val isCurrentPage = page == pagerState.currentPage
                 HeroSlidePage(
                     slide = slide,
                     isCurrentPage = isCurrentPage,
+                    isScrollInProgress = pagerState.isScrollInProgress,
                     transitionBlurEnabled = transitionBlurEnabled,
                     lowQualityBlur = lowQualityBlur,
                     logoEndClearance = logoEndClearance,
                     pageOffsetProvider = { pagerState.heroOffsetOf(page) },
                     wipeCurveProvider = { wipeCurveState.value },
-                    onDetailsButtonWidthChanged = { measured ->
-                        if (measured > 0 && measured != detailsButtonWidthPx) {
-                            detailsButtonWidthPx = measured
-                        }
-                    },
                     onOpenSceneDetails = { onOpenSceneDetails(slide.scene) },
                     onRequestSexMexCoverRefresh = onRequestSexMexCoverRefresh,
                     onRequestPornhubCoverRefresh = onRequestPornhubCoverRefresh
@@ -581,13 +560,22 @@ private fun HomeHeroPagerContent(
             }
 
             if (slideCount > 1) {
-                HeroPageIndicators(
-                    count = slideCount,
-                    activeIndex = activeIndex,
-                    modifier = Modifier
-                        .align(Alignment.BottomCenter)
-                        .padding(bottom = 7.dp)
-                )
+                CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+                    Box(modifier = Modifier.fillMaxSize()) {
+                        HeroPageIndicators(
+                            count = slideCount,
+                            activeIndex = activeIndex,
+                            modifier = Modifier
+                                .align(Alignment.BottomEnd)
+                                .padding(end = 16.dp, bottom = 16.dp)
+                                .onSizeChanged { measured ->
+                                    if (measured.width > 0 && measured.width != indicatorsWidthPx) {
+                                        indicatorsWidthPx = measured.width
+                                    }
+                                }
+                        )
+                    }
+                }
             }
         }
     }
@@ -597,12 +585,12 @@ private fun HomeHeroPagerContent(
 private fun HeroSlidePage(
     slide: HeroSlideItem,
     isCurrentPage: Boolean,
+    isScrollInProgress: Boolean,
     transitionBlurEnabled: Boolean,
     lowQualityBlur: Boolean,
     logoEndClearance: Dp,
     pageOffsetProvider: () -> Float,
     wipeCurveProvider: () -> Float,
-    onDetailsButtonWidthChanged: (Int) -> Unit,
     onOpenSceneDetails: () -> Unit,
     onRequestSexMexCoverRefresh: ((StashScene) -> Unit)?,
     onRequestPornhubCoverRefresh: ((StashScene) -> Unit)?
@@ -665,7 +653,9 @@ private fun HeroSlidePage(
     var useLocalCache by remember(scene.id, primaryCoverUrl) {
         mutableStateOf((isSexMexCard || isPornhubCard) && primaryCoverUrl.isEmpty() && localCoverFile != null)
     }
-    var triggeredRefresh by remember(scene.id, scenePrimaryCoverUrl) { mutableStateOf(false) }
+    var triggeredRefresh by remember(scene.id, isSexMexCard, isPornhubCard, scenePrimaryCoverUrl) {
+        mutableStateOf(false)
+    }
     var hasCompletedInitialLoad by remember(scene.id) { mutableStateOf(false) }
 
     val effectiveCoverUrl = if (useFallbackCover && fallbackCoverUrl.isNotEmpty()) {
@@ -810,6 +800,8 @@ private fun HeroSlidePage(
     val fallbackLabel = rawStudioName.ifBlank { slide.catalogTitle }
     val slideDescription = stringResource(R.string.hero_mode_slide_content_description, displayTitle)
 
+    val themeBg = MaterialTheme.colorScheme.background
+
     HeroPageWipe(
         pageOffset = pageOffsetProvider,
         curve = wipeCurveProvider,
@@ -820,6 +812,7 @@ private fun HeroSlidePage(
             Modifier
                 .semantics { contentDescription = slideDescription }
                 .clickable(
+                    enabled = !isScrollInProgress,
                     role = Role.Button,
                     onClick = {
                         haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
@@ -834,7 +827,7 @@ private fun HeroSlidePage(
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .background(Color.Black)
+                .background(themeBg)
         )
         if (coverReveal.alpha < 0.99f && !hasCompletedInitialLoad && effectiveCoverData != null && !isImageError) {
             Box(
@@ -939,119 +932,42 @@ private fun HeroSlidePage(
             }
         }
 
-        // Kanime-stage & Nuvio-inspired vertical contrast gradient
+        // Light, soft bottom gradient mask inside the 16:9 frame; upper 68% stays 100% untouched
         Box(
             modifier = Modifier
                 .fillMaxSize()
                 .background(
                     Brush.verticalGradient(
                         colorStops = arrayOf(
-                            0.00f to Color.Black.copy(alpha = 0.10f),
-                            0.36f to Color.Black.copy(alpha = 0.22f),
-                            0.68f to Color.Black.copy(alpha = 0.64f),
-                            1.00f to Color.Black.copy(alpha = 0.88f)
+                            0.00f to Color.Transparent,
+                            0.68f to Color.Transparent,
+                            0.79f to Color.Black.copy(alpha = 0.14f),
+                            0.90f to Color.Black.copy(alpha = 0.34f),
+                            1.00f to Color.Black.copy(alpha = 0.54f)
                         )
                     )
                 )
         )
 
-        // Subtle left-side scrim so bottom-left studio logos stay crisp on bright frames
-        Box(
-            modifier = Modifier
-                .fillMaxHeight()
-                .fillMaxWidth(0.74f)
-                .align(Alignment.BottomStart)
-                .background(
-                    Brush.horizontalGradient(
-                        colorStops = arrayOf(
-                            0.0f to Color.Black.copy(alpha = 0.38f),
-                            0.65f to Color.Black.copy(alpha = 0.14f),
-                            1.0f to Color.Transparent
-                        )
-                    )
-                )
-        )
-
-        // Foreground overlays drift further than the cover and clear by halfway so slides never collide
-        Box(
-            modifier = Modifier
-                .matchParentSize()
-                .heroPageTextDrift(pageOffsetProvider, layoutSign)
-        ) {
-            // Bottom-left: Studio logo only
+        // Foreground logo overlay drifts further than the cover and clears by halfway so slides never collide
+        CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
             Box(
                 modifier = Modifier
-                    .align(Alignment.BottomStart)
-                    .padding(start = 16.dp, end = logoEndClearance, bottom = 26.dp)
-                    .heightIn(min = 34.dp),
-                contentAlignment = Alignment.CenterStart
+                    .matchParentSize()
+                    .heroPageTextDrift(pageOffsetProvider, layoutSign)
             ) {
-                HeroStudioLogo(
-                    logoUrl = effectiveLogoUrl,
-                    fallbackDrawableRes = fallbackLogoRes,
-                    fallbackLabel = fallbackLabel,
-                    config = logoConfig
-                )
-            }
-
-            // Bottom-right: Go details button
-            val buttonInteraction = remember { MutableInteractionSource() }
-            Box(
-                modifier = Modifier
-                    .align(Alignment.BottomEnd)
-                    .padding(end = 14.dp, bottom = 19.dp)
-                    .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                    .onSizeChanged { onDetailsButtonWidthChanged(it.width) }
-                    .then(
-                        if (isCurrentPage) {
-                            Modifier
-                                .clickable(
-                                    interactionSource = buttonInteraction,
-                                    indication = ripple(bounded = false, radius = 48.dp, color = Color.White),
-                                    role = Role.Button,
-                                    onClick = {
-                                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                        onOpenSceneDetails()
-                                    }
-                                )
-                                .testTag("hero_go_details_button")
-                        } else {
-                            Modifier
-                        }
-                    ),
-                contentAlignment = Alignment.CenterEnd
-            ) {
-                Row(
+                // Bottom-left: Studio logo anchored on the exact same 16.dp margin/baseline regardless of LTR/RTL
+                Box(
                     modifier = Modifier
-                        .heroPressBounce(buttonInteraction)
-                        .height(34.dp)
-                        .clip(CircleShape)
-                        .background(Color.White)
-                        .border(0.6.dp, Color.White.copy(alpha = 0.5f), CircleShape)
-                        .padding(start = 13.dp, end = 10.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(5.dp)
+                        .align(Alignment.BottomStart)
+                        .padding(start = 16.dp, end = logoEndClearance, bottom = 16.dp),
+                    contentAlignment = Alignment.BottomStart
                 ) {
-                    Icon(
-                        imageVector = appIcon(AppIconRole.INFO),
-                        contentDescription = null,
-                        tint = Color(0xFF111214),
-                        modifier = Modifier.size(15.dp)
-                    )
-                    Text(
-                        text = stringResource(R.string.hero_mode_go_details),
-                        color = Color(0xFF111214),
-                        fontSize = 13.sp,
-                        lineHeight = 16.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                    Icon(
-                        imageVector = appIcon(AppIconRole.CHEVRON_FORWARD),
-                        contentDescription = null,
-                        tint = Color(0xFF111214).copy(alpha = 0.72f),
-                        modifier = Modifier.size(14.dp)
+                    HeroStudioLogo(
+                        logoUrl = effectiveLogoUrl,
+                        fallbackDrawableRes = fallbackLogoRes,
+                        fallbackLabel = fallbackLabel,
+                        config = logoConfig
                     )
                 }
             }
@@ -1067,7 +983,6 @@ private fun HeroStudioLogo(
     config: StudioLogoConfig
 ) {
     val context = LocalContext.current
-    val density = LocalDensity.current
     val cleanUrl = logoUrl?.trim().orEmpty()
     val shadowIntensity = config.shadowIntensity.coerceIn(0.42f, 1f)
     val shadowStep = (shadowIntensity * 100f).toInt()
@@ -1121,46 +1036,46 @@ private fun HeroStudioLogo(
         val targetMaxHeightDp = (34.dp * scaleFactor).coerceIn(24.dp, 42.dp)
         val targetMaxWidthDp = (172.dp * scaleFactor).coerceIn(132.dp, 208.dp)
 
-        val (drawW, drawH, bleedPx) = remember(intrinsic, targetMaxHeightDp, targetMaxWidthDp, density) {
+        val aspect = remember(intrinsic) {
             val rawW = if (intrinsic.width.isFinite() && intrinsic.width > 0f) intrinsic.width else 240f
             val rawH = if (intrinsic.height.isFinite() && intrinsic.height > 0f) intrinsic.height else 100f
             val unpaddedH = (rawH / (1f + 2f * STUDIO_LOGO_BLEED_HEIGHT_FRACTION)).coerceAtLeast(1f)
             val bleedSrc = unpaddedH * STUDIO_LOGO_BLEED_HEIGHT_FRACTION
             val unpaddedW = (rawW - 2f * bleedSrc).coerceAtLeast(1f)
-            val aspect = (unpaddedW / unpaddedH).coerceIn(0.45f, 5.5f)
+            (unpaddedW / unpaddedH).coerceIn(0.45f, 5.5f)
+        }
 
-            val maxH = with(density) { targetMaxHeightDp.toPx() }
-            val maxW = with(density) { targetMaxWidthDp.toPx() }
-            var fittedH = maxH
-            var fittedW = fittedH * aspect
-            if (fittedW > maxW) {
-                fittedW = maxW
-                fittedH = fittedW / aspect
+        Image(
+            painter = painter,
+            contentDescription = fallbackLabel.ifBlank { null },
+            contentScale = ContentScale.Fit,
+            modifier = Modifier.layout { measurable, constraints ->
+                val maxH = targetMaxHeightDp.toPx()
+                val desiredMaxW = targetMaxWidthDp.toPx()
+                val effectiveMaxW = if (constraints.hasBoundedWidth && constraints.maxWidth > 0) {
+                    minOf(desiredMaxW, constraints.maxWidth.toFloat())
+                } else {
+                    desiredMaxW
+                }
+                var fittedH = maxH
+                var fittedW = fittedH * aspect
+                if (fittedW > effectiveMaxW) {
+                    fittedW = effectiveMaxW
+                    fittedH = fittedW / aspect
+                }
+                val wInt = fittedW.roundToInt().coerceAtLeast(1)
+                val hInt = fittedH.roundToInt().coerceAtLeast(1)
+                val bleedPx = (hInt * STUDIO_LOGO_BLEED_HEIGHT_FRACTION).roundToInt()
+                val totalW = (wInt + bleedPx * 2).coerceAtLeast(1)
+                val totalH = (hInt + bleedPx * 2).coerceAtLeast(1)
+                val placeable = measurable.measure(Constraints.fixed(totalW, totalH))
+                layout(wInt, hInt) {
+                    // Cancel the symmetric transparent shadow bleed added by StudioLogoShadowTransformation
+                    // so the visible logo bounds align exactly with the container's bottom-left edge.
+                    placeable.place(-bleedPx, -bleedPx)
+                }
             }
-            val bleed = (fittedH * STUDIO_LOGO_BLEED_HEIGHT_FRACTION).roundToInt()
-            Triple(
-                with(density) { fittedW.toDp() },
-                with(density) { fittedH.toDp() },
-                bleed
-            )
-        }
-
-        val bleedDp = with(density) { bleedPx.toDp() }
-        Box(
-            modifier = Modifier
-                .width(drawW)
-                .height(drawH),
-            contentAlignment = Alignment.CenterStart
-        ) {
-            Image(
-                painter = painter,
-                contentDescription = fallbackLabel.ifBlank { null },
-                contentScale = ContentScale.FillBounds,
-                modifier = Modifier
-                    .offset { IntOffset(-bleedPx, 0) }
-                    .requiredSize(width = drawW + bleedDp * 2, height = drawH + bleedDp * 2)
-            )
-        }
+        )
     } else if (fallbackLabel.isNotBlank()) {
         Text(
             text = fallbackLabel.uppercase(),
@@ -1218,29 +1133,31 @@ private fun HeroPageIndicators(
         verticalAlignment = Alignment.CenterVertically
     ) {
         for (index in visibleRange) {
-            val isSelected = index == activeIndex
-            val isEdgeOverflow = count > HERO_MAX_VISIBLE_DOTS &&
-                ((index == visibleRange.first && visibleRange.first > 0) ||
-                    (index == visibleRange.last && visibleRange.last < count - 1))
-            val targetWidth = when {
-                isSelected -> 16.dp
-                isEdgeOverflow -> 4.dp
-                else -> 5.dp
+            key(index) {
+                val isSelected = index == activeIndex
+                val isEdgeOverflow = count > HERO_MAX_VISIBLE_DOTS &&
+                    ((index == visibleRange.first && visibleRange.first > 0) ||
+                        (index == visibleRange.last && visibleRange.last < count - 1))
+                val targetWidth = when {
+                    isSelected -> 16.dp
+                    isEdgeOverflow -> 4.dp
+                    else -> 5.dp
+                }
+                val targetHeight = if (isEdgeOverflow) 4.dp else 5.dp
+                val animatedWidth by animateDpAsState(
+                    targetValue = targetWidth,
+                    animationSpec = AppMotion.DefaultDpSpec,
+                    label = "hero_dot_width_$index"
+                )
+                Box(
+                    modifier = Modifier
+                        .size(width = animatedWidth, height = targetHeight)
+                        .clip(CircleShape)
+                        .background(
+                            if (isSelected) Color.White else Color.White.copy(alpha = if (isEdgeOverflow) 0.35f else 0.52f)
+                        )
+                )
             }
-            val targetHeight = if (isEdgeOverflow) 4.dp else 5.dp
-            val animatedWidth by animateDpAsState(
-                targetValue = targetWidth,
-                animationSpec = AppMotion.DefaultDpSpec,
-                label = "hero_dot_width_$index"
-            )
-            Box(
-                modifier = Modifier
-                    .size(width = animatedWidth, height = targetHeight)
-                    .clip(CircleShape)
-                    .background(
-                        if (isSelected) Color.White else Color.White.copy(alpha = if (isEdgeOverflow) 0.35f else 0.52f)
-                    )
-            )
         }
     }
 }

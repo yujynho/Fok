@@ -441,6 +441,11 @@ fun SettingsScreen(
                                 contentBottomPadding = subSectionBottomPadding
                             ) { contentModifier ->
                                 SettingsDisplayNavigationMotionPage(
+                                    navBarStyle = currentSettings.navBarStyle,
+                                    onNavBarStyleChange = { next ->
+                                        val normalized = com.example.data.local.entity.NavBarStyle.fromId(next).id
+                                        viewModel.updateSettings { it.copy(navBarStyle = normalized) }
+                                    },
                                     navBarTransparency = currentSettings.navBarTransparency,
                                     onNavBarTransparencyChange = { next ->
                                         viewModel.updateSettings { it.copy(navBarTransparency = next) }
@@ -497,7 +502,12 @@ fun SettingsScreen(
                                         viewModel.updateSettings { it.copy(showSceneDurationBadge = next) }
                                     },
                                     heroModeEnabled = currentSettings.heroModeEnabled,
-                                    heroCatalogCount = currentSettings.heroCatalogIds.distinct().size,
+                                    heroCatalogCount = currentSettings.heroCatalogIds
+                                        .asSequence()
+                                        .map { it.trim() }
+                                        .filter { it.isNotEmpty() }
+                                        .distinctBy { it.lowercase(java.util.Locale.US) }
+                                        .count(),
                                     onOpenHeroMode = { navigateToSection(SettingsSection.HERO_MODE) },
                                     modifier = contentModifier
                                 )

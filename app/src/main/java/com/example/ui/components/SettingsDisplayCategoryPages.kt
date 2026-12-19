@@ -204,6 +204,8 @@ fun SettingsDisplayThemeColorsPage(
 
 @Composable
 fun SettingsDisplayNavigationMotionPage(
+    navBarStyle: String,
+    onNavBarStyleChange: (String) -> Unit,
     navBarTransparency: Float,
     onNavBarTransparencyChange: (Float) -> Unit,
     navBarBlurDp: Int,
@@ -220,6 +222,7 @@ fun SettingsDisplayNavigationMotionPage(
 ) {
     val settingsColors = rememberSettingsColors()
     val accent = LocalAccentColor.current
+    val activeNavBarStyle = com.example.data.local.entity.NavBarStyle.fromId(navBarStyle)
     val clampedAnimationMs = animationDurationMs.coerceIn(AppMotion.MinDurationMs, AppMotion.MaxDurationMs)
     var draftAnimationMs by remember(clampedAnimationMs) { mutableStateOf(clampedAnimationMs) }
     val isDefaultAnimationMs = draftAnimationMs == AppMotion.DefaultNormalDurationMs
@@ -228,66 +231,105 @@ fun SettingsDisplayNavigationMotionPage(
         modifier = modifier,
         verticalArrangement = Arrangement.spacedBy(SettingsTokens.GroupSpacing)
     ) {
-        // 1. Floating Navigation Bar Controls
+        // 1. Navigation Bar Style Switcher
         Column {
-            SettingsSectionHeader(text = "Navigation Bar")
+            SettingsSectionHeader(text = stringResource(id = R.string.nav_bar_style_section))
             GroupedCard {
-                Column(
-                    modifier = Modifier.padding(horizontal = 20.dp, vertical = 16.dp),
-                    verticalArrangement = Arrangement.spacedBy(18.dp)
-                ) {
-                    NavBarSliderItem(
-                        title = "Transparency",
-                        formatDisplay = { "${(it * 100).roundToInt()}%" },
-                        icon = appIcon(AppIconRole.OPACITY),
-                        value = navBarTransparency,
-                        valueRange = 0f..1f,
-                        onValueChangeFinished = { onNavBarTransparencyChange(it.coerceIn(0f, 1f)) },
-                        testTag = "navbar_transparency_slider",
-                        accent = accent,
-                        settingsColors = settingsColors
-                    )
-
-                    NavBarSliderItem(
-                        title = "Background Blur",
-                        formatDisplay = { "${it.roundToInt()} dp" },
-                        icon = appIcon(AppIconRole.BLUR),
-                        value = navBarBlurDp.toFloat(),
-                        valueRange = 0f..40f,
-                        onValueChangeFinished = { onNavBarBlurDpChange(it.roundToInt().coerceIn(0, 40)) },
-                        testTag = "navbar_blur_slider",
-                        accent = accent,
-                        settingsColors = settingsColors
-                    )
-
-                    NavBarSliderItem(
-                        title = "Active Tab Blur",
-                        formatDisplay = { "${it.roundToInt()} dp" },
-                        icon = appIcon(AppIconRole.BLUR),
-                        value = navBarActiveTabBlurDp.toFloat(),
-                        valueRange = 0f..40f,
-                        onValueChangeFinished = { onNavBarActiveTabBlurDpChange(it.roundToInt().coerceIn(0, 40)) },
-                        testTag = "navbar_active_tab_blur_slider",
-                        accent = accent,
-                        settingsColors = settingsColors
-                    )
-
-                    NavBarSliderItem(
-                        title = "Active Tab Intensity",
-                        formatDisplay = { "${(it * 100).roundToInt()}%" },
-                        icon = appIcon(AppIconRole.TUNE),
-                        value = navBarActiveTabIntensity,
-                        valueRange = 0f..1f,
-                        onValueChangeFinished = { onNavBarActiveTabIntensityChange(it.coerceIn(0f, 1f)) },
-                        testTag = "navbar_active_tab_intensity_slider",
-                        accent = accent,
-                        settingsColors = settingsColors
-                    )
-                }
+                SettingsRow(
+                    title = stringResource(id = R.string.nav_bar_style_liquid_glass_title),
+                    subtitle = stringResource(id = R.string.nav_bar_style_liquid_glass_subtitle),
+                    trailing = {
+                        SettingsRadioIndicator(
+                            selected = activeNavBarStyle == com.example.data.local.entity.NavBarStyle.LIQUID_GLASS,
+                            colors = settingsColors
+                        )
+                    },
+                    onClick = { onNavBarStyleChange(com.example.data.local.entity.NavBarStyle.LIQUID_GLASS.id) },
+                    modifier = Modifier.testTag("navbar_style_liquid_glass_row")
+                )
+                SettingsDivider()
+                SettingsRow(
+                    title = stringResource(id = R.string.nav_bar_style_mochy_title),
+                    subtitle = stringResource(id = R.string.nav_bar_style_mochy_subtitle),
+                    trailing = {
+                        SettingsRadioIndicator(
+                            selected = activeNavBarStyle == com.example.data.local.entity.NavBarStyle.MOCHY_FROSTED,
+                            colors = settingsColors
+                        )
+                    },
+                    onClick = { onNavBarStyleChange(com.example.data.local.entity.NavBarStyle.MOCHY_FROSTED.id) },
+                    modifier = Modifier.testTag("navbar_style_mochy_frosted_row")
+                )
             }
-            SettingsFooterCaption(
-                text = "Adjust floating navigation bar transparency, blur radius, and active tab highlight."
-            )
+            if (activeNavBarStyle == com.example.data.local.entity.NavBarStyle.MOCHY_FROSTED) {
+                SettingsFooterCaption(
+                    text = stringResource(id = R.string.nav_bar_style_mochy_fixed_note)
+                )
+            }
+        }
+
+        // 2. Floating Navigation Bar Controls (Liquid Glass only)
+        if (activeNavBarStyle == com.example.data.local.entity.NavBarStyle.LIQUID_GLASS) {
+            Column {
+                SettingsSectionHeader(text = "Navigation Bar")
+                GroupedCard {
+                    Column(
+                        modifier = Modifier.padding(horizontal = 20.dp, vertical = 16.dp),
+                        verticalArrangement = Arrangement.spacedBy(18.dp)
+                    ) {
+                        NavBarSliderItem(
+                            title = "Transparency",
+                            formatDisplay = { "${(it * 100).roundToInt()}%" },
+                            icon = appIcon(AppIconRole.OPACITY),
+                            value = navBarTransparency,
+                            valueRange = 0f..1f,
+                            onValueChangeFinished = { onNavBarTransparencyChange(it.coerceIn(0f, 1f)) },
+                            testTag = "navbar_transparency_slider",
+                            accent = accent,
+                            settingsColors = settingsColors
+                        )
+
+                        NavBarSliderItem(
+                            title = "Background Blur",
+                            formatDisplay = { "${it.roundToInt()} dp" },
+                            icon = appIcon(AppIconRole.BLUR),
+                            value = navBarBlurDp.toFloat(),
+                            valueRange = 0f..40f,
+                            onValueChangeFinished = { onNavBarBlurDpChange(it.roundToInt().coerceIn(0, 40)) },
+                            testTag = "navbar_blur_slider",
+                            accent = accent,
+                            settingsColors = settingsColors
+                        )
+
+                        NavBarSliderItem(
+                            title = "Active Tab Blur",
+                            formatDisplay = { "${it.roundToInt()} dp" },
+                            icon = appIcon(AppIconRole.BLUR),
+                            value = navBarActiveTabBlurDp.toFloat(),
+                            valueRange = 0f..40f,
+                            onValueChangeFinished = { onNavBarActiveTabBlurDpChange(it.roundToInt().coerceIn(0, 40)) },
+                            testTag = "navbar_active_tab_blur_slider",
+                            accent = accent,
+                            settingsColors = settingsColors
+                        )
+
+                        NavBarSliderItem(
+                            title = "Active Tab Intensity",
+                            formatDisplay = { "${(it * 100).roundToInt()}%" },
+                            icon = appIcon(AppIconRole.TUNE),
+                            value = navBarActiveTabIntensity,
+                            valueRange = 0f..1f,
+                            onValueChangeFinished = { onNavBarActiveTabIntensityChange(it.coerceIn(0f, 1f)) },
+                            testTag = "navbar_active_tab_intensity_slider",
+                            accent = accent,
+                            settingsColors = settingsColors
+                        )
+                    }
+                }
+                SettingsFooterCaption(
+                    text = "Adjust floating navigation bar transparency, blur radius, and active tab highlight."
+                )
+            }
         }
 
         // 2. Top Bar
@@ -477,10 +519,11 @@ fun SettingsDisplayHomePage(
         if (onOpenHeroMode != null) {
             Column {
                 SettingsSectionHeader(text = stringResource(id = R.string.hero_mode_section_home_banner))
+                val isHeroOn = heroModeEnabled && heroCatalogCount >= com.example.data.util.HeroModePolicy.MIN_CATALOGUES
                 GroupedCard {
                     SettingsRow(
                         title = stringResource(id = R.string.hero_mode_title),
-                        subtitle = if (heroModeEnabled && heroCatalogCount >= com.example.data.util.HeroModePolicy.MIN_CATALOGUES) {
+                        subtitle = if (isHeroOn) {
                             stringResource(id = R.string.hero_mode_summary_catalogues, heroCatalogCount)
                         } else {
                             stringResource(id = R.string.hero_mode_toggle_subtitle_ready)
@@ -489,7 +532,7 @@ fun SettingsDisplayHomePage(
                         trailing = {
                             SettingsValueChevron(
                                 value = stringResource(
-                                    id = if (heroModeEnabled) R.string.hero_mode_status_on else R.string.hero_mode_status_off
+                                    id = if (isHeroOn) R.string.hero_mode_status_on else R.string.hero_mode_status_off
                                 ),
                                 colors = settingsColors
                             )

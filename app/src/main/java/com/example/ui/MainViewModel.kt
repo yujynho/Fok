@@ -998,6 +998,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 navBarBlurDp = prefs.getInt("startup_nav_blur_dp", 24),
                 navBarActiveTabBlurDp = prefs.getInt("startup_nav_active_blur_dp", 16),
                 navBarActiveTabIntensity = prefs.getFloat("startup_nav_active_intensity", 0.6f),
+                navBarStyle = com.example.data.local.entity.NavBarStyle.fromId(
+                    prefs.getString("startup_nav_bar_style", com.example.data.local.entity.NavBarStyle.LIQUID_GLASS.id)
+                ).id,
                 showSavedPerformerHeartBadge = prefs.getBoolean("startup_saved_performer_heart_badge", true),
                 animationDurationMs = prefs.getInt(
                     "startup_animation_duration_ms",
@@ -1043,6 +1046,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     .putInt("startup_nav_blur_dp", sett.navBarBlurDp)
                     .putInt("startup_nav_active_blur_dp", sett.navBarActiveTabBlurDp)
                     .putFloat("startup_nav_active_intensity", sett.navBarActiveTabIntensity)
+                    .putString(
+                        "startup_nav_bar_style",
+                        com.example.data.local.entity.NavBarStyle.fromId(sett.navBarStyle).id
+                    )
                     .putBoolean("startup_saved_performer_heart_badge", sett.showSavedPerformerHeartBadge)
                     .putInt("startup_animation_duration_ms", sett.animationDurationMs.coerceIn(100, 700))
                     .putBoolean("startup_header_icon_circles", sett.showHeaderIconCircles)
@@ -1058,7 +1065,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     .putBoolean("startup_show_scene_duration_badge", sett.showSceneDurationBadge)
                     .putString("startup_studio_logo_configs_json", sett.studioLogoConfigsJson.trim().ifBlank { "{}" })
                     .putBoolean("startup_hero_mode_enabled", sett.heroModeEnabled)
-                    .putString("startup_hero_display_style", sett.heroDisplayStyle)
+                    .putString(
+                        "startup_hero_display_style",
+                        com.example.data.local.entity.HeroDisplayStyle.fromId(sett.heroDisplayStyle).id
+                    )
                     .putString("startup_hero_catalog_ids_json", JSONArray(sett.heroCatalogIds).toString())
                     .apply()
             }
@@ -13009,8 +13019,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun setHeroDisplayStyle(style: com.example.data.local.entity.HeroDisplayStyle) {
+        val normalized = com.example.data.local.entity.HeroDisplayStyle.fromId(style.id).id
         updateSettings { prev ->
-            if (prev.heroDisplayStyle == style.id) prev else prev.copy(heroDisplayStyle = style.id)
+            if (prev.heroDisplayStyle == normalized) prev else prev.copy(heroDisplayStyle = normalized)
         }
     }
 
@@ -13046,7 +13057,11 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     fun ensureHeroModeFeedsLoaded() {
         val currentSett = settings.value
-        if (!com.example.data.util.HeroModePolicy.isHeroReadyToDisplay(currentSett.heroModeEnabled, currentSett.heroCatalogIds)) {
+        val deletedLower = _deletedCatalogIds.value.mapTo(HashSet()) { it.trim().lowercase(Locale.US) }
+        val activeHeroIds = currentSett.heroCatalogIds.filterNot {
+            it.trim().lowercase(Locale.US) in deletedLower
+        }
+        if (!com.example.data.util.HeroModePolicy.isHeroReadyToDisplay(currentSett.heroModeEnabled, activeHeroIds)) {
             return
         }
         refreshHeroModeFeeds(force = false, targetSettings = currentSett)
@@ -13057,12 +13072,12 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         targetSettings: SettingsEntity = settings.value
     ) {
         if (!targetSettings.heroModeEnabled) return
-        val deleted = _deletedCatalogIds.value
+        val deletedLower = _deletedCatalogIds.value.mapTo(HashSet()) { it.trim().lowercase(Locale.US) }
         val selectedIds = targetSettings.heroCatalogIds
             .asSequence()
             .map { it.trim() }
-            .filter { it.isNotEmpty() && it !in deleted }
-            .distinct()
+            .filter { it.isNotEmpty() && it.lowercase(Locale.US) !in deletedLower }
+            .distinctBy { it.lowercase(Locale.US) }
             .toList()
         if (selectedIds.size < com.example.data.util.HeroModePolicy.MIN_CATALOGUES) return
 
@@ -13071,10 +13086,6 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 val isAlreadyLoading = catalogId in _heroLoadingCatalogIds.value
                 val hasCached = _rawHeroCatalogScenes.value[catalogId].orEmpty().isNotEmpty()
                 val alreadyServedByHome = when (catalogId) {
-                    com.example.data.util.HeroModePolicy.CATALOG_STASHDB_TRENDING ->
-                        _rawHomeStashScenes.value.isNotEmpty() || _isHomeStashLoading.value
-                    com.example.data.util.HeroModePolicy.CATALOG_JAVSTASH_TRENDING ->
-                        _rawHomeJavStashScenes.value.isNotEmpty() || _isHomeJavStashLoading.value
                     com.example.data.util.HeroModePolicy.CATALOG_SEXMEX_LATEST ->
                         _rawHomeSexMexScenes.value.isNotEmpty() || _isHomeSexMexLoading.value
                     else -> false
@@ -13107,19 +13118,19 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 }
             } catch (e: Exception) {
                 if (e is kotlinx.coroutines.CancellationException) throw e
-                _heroCatalogErrors.update { it + (catalogId to (e.message ?: "Failed to load trending")) }
+                _heroCatalogErrors.update { it + (catalogId to (e.message ?: "Failed to load latest scenes")) }
                 return
             }
 
             val distinctRaw = rawScenes.distinctBy { it.id }
             val activeSettings = settings.value
-            val filtered = applyHomeFeedFiltersAndOrder(distinctRaw, activeSettings, isLatestSorted = false)
+            val filtered = applyHomeFeedFiltersAndOrder(distinctRaw, activeSettings, isLatestSorted = true)
             if (distinctRaw.isNotEmpty()) {
                 _rawHeroCatalogScenes.update { it + (catalogId to distinctRaw) }
                 _heroCatalogScenes.update { it + (catalogId to filtered) }
                 _heroCatalogErrors.update { it - catalogId }
             } else {
-                _heroCatalogErrors.update { it + (catalogId to "No trending scenes available") }
+                _heroCatalogErrors.update { it + (catalogId to "No latest scenes available") }
             }
         } finally {
             _heroAttemptedCatalogIds.update { it + catalogId }
@@ -13134,30 +13145,22 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     ): List<StashScene> {
         return when {
             catalogId == com.example.data.util.HeroModePolicy.CATALOG_STASHDB_TRENDING -> {
-                if (!force && _rawHomeStashScenes.value.isNotEmpty()) {
-                    _rawHomeStashScenes.value
-                } else {
-                    com.example.network.StashDbApiService.queryTrendingScenes(
-                        apiKey = currentSettings.stashDbApiKey,
-                        page = 1,
-                        perPage = 12,
-                        blockMalePerformers = currentSettings.blockMalePerformers,
-                        isJavStash = false
-                    ).getOrThrow().scenes
-                }
+                com.example.network.StashDbApiService.queryLatestScenes(
+                    apiKey = currentSettings.stashDbApiKey,
+                    page = 1,
+                    perPage = 20,
+                    blockMalePerformers = currentSettings.blockMalePerformers,
+                    isJavStash = false
+                ).getOrThrow().scenes
             }
             catalogId == com.example.data.util.HeroModePolicy.CATALOG_JAVSTASH_TRENDING -> {
-                if (!force && _rawHomeJavStashScenes.value.isNotEmpty()) {
-                    _rawHomeJavStashScenes.value
-                } else {
-                    com.example.network.StashDbApiService.queryTrendingScenes(
-                        apiKey = currentSettings.javstashApiKey,
-                        page = 1,
-                        perPage = 12,
-                        blockMalePerformers = currentSettings.blockMalePerformers,
-                        isJavStash = true
-                    ).getOrThrow().scenes
-                }
+                com.example.network.StashDbApiService.queryLatestScenes(
+                    apiKey = currentSettings.javstashApiKey,
+                    page = 1,
+                    perPage = 20,
+                    blockMalePerformers = currentSettings.blockMalePerformers,
+                    isJavStash = true
+                ).getOrThrow().scenes
             }
             catalogId == com.example.data.util.HeroModePolicy.CATALOG_SEXMEX_LATEST -> {
                 if (!force && _rawHomeSexMexScenes.value.isNotEmpty()) {
@@ -13173,7 +13176,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 val pageData = PornhubScraper.fetchProfileVideos(
                     profileName = phCat.modelName,
                     profileUrl = phCat.profileUrl,
-                    sort = PornhubProfileSort.MOST_VIEWED,
+                    sort = PornhubProfileSort.MOST_RECENT,
                     page = 1
                 )
                 val mapped = pageData.items.map { mapPornhubItemToStashScene(it) }
@@ -13186,7 +13189,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 val pageData = XhamsterCatalogScraper.fetchProfileVideos(
                     profileName = xhCat.modelName,
                     profileUrl = xhCat.profileUrl,
-                    sort = XhamsterProfileSort.TRENDING,
+                    sort = XhamsterProfileSort.NEWEST,
                     quality = XhamsterQualityFilter.ALL,
                     page = 1
                 )
@@ -13215,34 +13218,29 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                         ).getOrNull()?.firstOrNull { it.name.equals(actor.name, ignoreCase = true) }?.id
                         ?: return _rawSavedActorCatalogs.value[actor.name].orEmpty()
 
-                    val trending = com.example.network.StashDbApiService.queryPerformerScenes(
+                    val latestResult = com.example.network.StashDbApiService.queryPerformerScenes(
                         performerId = performerId,
                         apiKey = apiKey,
                         page = 1,
-                        perPage = 10,
+                        perPage = 20,
                         blockMalePerformers = currentSettings.blockMalePerformers,
-                        sortMode = com.example.network.StashSceneSortMode.TRENDING,
+                        sortMode = com.example.network.StashSceneSortMode.RELEASE_DATE,
                         isJavStash = actor.isJavStash,
                         hideCompilations = currentSettings.hideStashCompilations,
                         lightweight = false,
                         bypassCache = force
-                    ).getOrNull()?.scenes.orEmpty()
-                    if (trending.isNotEmpty()) {
-                        trending
+                    )
+                    val latest = latestResult.getOrNull()?.scenes.orEmpty()
+                    if (latest.isNotEmpty()) {
+                        latest
                     } else {
-                        com.example.network.StashDbApiService.queryPerformerScenes(
-                            performerId = performerId,
-                            apiKey = apiKey,
-                            page = 1,
-                            perPage = 10,
-                            blockMalePerformers = currentSettings.blockMalePerformers,
-                            sortMode = com.example.network.StashSceneSortMode.POPULARITY,
-                            isJavStash = actor.isJavStash,
-                            hideCompilations = currentSettings.hideStashCompilations,
-                            lightweight = false,
-                            bypassCache = force
-                        ).getOrNull()?.scenes.orEmpty()
-                            .ifEmpty { _rawSavedActorCatalogs.value[actor.name].orEmpty() }
+                        val fallback = _rawSavedActorCatalogs.value[actor.name].orEmpty()
+                        if (fallback.isNotEmpty()) {
+                            fallback
+                        } else {
+                            latestResult.exceptionOrNull()?.let { throw it }
+                            emptyList()
+                        }
                     }
                 }
             }
@@ -13260,32 +13258,28 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     ).getOrNull()?.firstOrNull { it.name.equals(studio.name, ignoreCase = true) }?.id
                     ?: return _rawSavedStudioCatalogs.value[studio.name].orEmpty()
 
-                val trending = com.example.network.StashDbApiService.queryStudioScenes(
+                val latestResult = com.example.network.StashDbApiService.queryStudioScenes(
                     studioId = studioId,
                     apiKey = apiKey,
                     page = 1,
-                    perPage = 10,
+                    perPage = 20,
                     blockMalePerformers = currentSettings.blockMalePerformers,
-                    sortMode = com.example.network.StashSceneSortMode.TRENDING,
+                    sortMode = com.example.network.StashSceneSortMode.RELEASE_DATE,
                     isJavStash = studio.isJavStash,
                     lightweight = false,
                     bypassCache = force
-                ).getOrNull()?.scenes.orEmpty()
-                if (trending.isNotEmpty()) {
-                    trending
+                )
+                val latest = latestResult.getOrNull()?.scenes.orEmpty()
+                if (latest.isNotEmpty()) {
+                    latest
                 } else {
-                    com.example.network.StashDbApiService.queryStudioScenes(
-                        studioId = studioId,
-                        apiKey = apiKey,
-                        page = 1,
-                        perPage = 10,
-                        blockMalePerformers = currentSettings.blockMalePerformers,
-                        sortMode = com.example.network.StashSceneSortMode.POPULARITY,
-                        isJavStash = studio.isJavStash,
-                        lightweight = false,
-                        bypassCache = force
-                    ).getOrNull()?.scenes.orEmpty()
-                        .ifEmpty { _rawSavedStudioCatalogs.value[studio.name].orEmpty() }
+                    val fallback = _rawSavedStudioCatalogs.value[studio.name].orEmpty()
+                    if (fallback.isNotEmpty()) {
+                        fallback
+                    } else {
+                        latestResult.exceptionOrNull()?.let { throw it }
+                        emptyList()
+                    }
                 }
             }
             else -> emptyList()
@@ -15228,7 +15222,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         val heroRawSource = _rawHeroCatalogScenes.value
         if (heroRawSource.isNotEmpty()) {
             _heroCatalogScenes.value = heroRawSource.mapValues { (_, list) ->
-                applyHomeFeedFiltersAndOrder(list, currentSettings, isLatestSorted = false)
+                applyHomeFeedFiltersAndOrder(list, currentSettings, isLatestSorted = true)
             }
         }
         updateSavedCatalogScenesLocked { currentSaved ->
@@ -17643,6 +17637,12 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             map.mapValues { (_, list) -> list.patchSceneCovers().first }
         }
         _customPornhubCatalogScenes.update { map ->
+            map.mapValues { (_, list) -> list.patchSceneCovers().first }
+        }
+        _rawHeroCatalogScenes.update { map ->
+            map.mapValues { (_, list) -> list.patchSceneCovers().first }
+        }
+        _heroCatalogScenes.update { map ->
             map.mapValues { (_, list) -> list.patchSceneCovers().first }
         }
         _rawHomeSearchScenes.value.patchSceneCovers().let { (updated, changed) ->

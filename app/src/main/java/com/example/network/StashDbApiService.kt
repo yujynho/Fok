@@ -3218,6 +3218,24 @@ object StashDbApiService {
         return queryScenesInternal(fallbackInput, apiKey, blockMalePerformers, StashSceneSortMode.RELEASE_DATE, isJavStash)
     }
 
+    suspend fun queryLatestScenes(
+        apiKey: String,
+        page: Int = 1,
+        perPage: Int = 12,
+        blockMalePerformers: Boolean = true,
+        isJavStash: Boolean = false
+    ): Result<StashSceneQueryResult> {
+        val providerLabel = if (isJavStash) "JAVStash.org" else "StashDB"
+        if (apiKey.isBlank()) return Result.failure(IllegalArgumentException("$providerLabel API Key is required"))
+        val inputObj = JSONObject().apply {
+            put("page", page)
+            put("per_page", perPage)
+            put("direction", StashSceneSortMode.RELEASE_DATE.defaultDirection)
+            put("sort", StashSceneSortMode.RELEASE_DATE.graphQlSort)
+        }
+        return queryScenesInternal(inputObj, apiKey, blockMalePerformers, StashSceneSortMode.RELEASE_DATE, isJavStash)
+    }
+
     suspend fun queryScenesByTerm(
         query: String,
         apiKey: String,

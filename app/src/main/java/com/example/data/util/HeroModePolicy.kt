@@ -33,8 +33,8 @@ data class HeroSlideItem(
  */
 object HeroModePolicy {
     const val MIN_CATALOGUES = 3
-    const val MAX_SCENES_PER_CATALOGUE = 5
-    const val MAX_TOTAL_HERO_SCENES = 18
+    const val MAX_SCENES_PER_CATALOGUE = 4
+    const val MAX_TOTAL_HERO_SCENES = 40
     const val AUTO_SCROLL_INTERVAL_MS = 5500L
 
     const val CATALOG_STASHDB_TRENDING = "STASHDB_TRENDING"
@@ -56,56 +56,60 @@ object HeroModePolicy {
             3 + customPornhubCatalogues.size + customXhamsterCatalogues.size + allActors.size + allStudios.size
         )
 
-        if (CATALOG_STASHDB_TRENDING !in deletedCatalogIds) {
-            list.add(
-                HeroCatalogOption(
-                    id = CATALOG_STASHDB_TRENDING,
-                    displayTitle = resolveCatalogDisplayName(CATALOG_STASHDB_TRENDING, "StashDB", customCatalogNames),
-                    subtitle = "StashDB  |  Trending",
-                    badge = "Built-in"
-                )
-            )
+        val deletedLower = deletedCatalogIds.mapTo(HashSet(deletedCatalogIds.size)) {
+            it.trim().lowercase(Locale.US)
         }
-        if (CATALOG_JAVSTASH_TRENDING !in deletedCatalogIds) {
-            list.add(
-                HeroCatalogOption(
-                    id = CATALOG_JAVSTASH_TRENDING,
-                    displayTitle = resolveCatalogDisplayName(CATALOG_JAVSTASH_TRENDING, "JAVStash", customCatalogNames),
-                    subtitle = "JAVStash.org  |  Trending",
-                    badge = "Built-in"
-                )
-            )
-        }
-        if (CATALOG_SEXMEX_LATEST !in deletedCatalogIds) {
-            list.add(
-                HeroCatalogOption(
-                    id = CATALOG_SEXMEX_LATEST,
-                    displayTitle = resolveCatalogDisplayName(CATALOG_SEXMEX_LATEST, "SexMex", customCatalogNames),
-                    subtitle = "SexMex  |  Studio",
-                    badge = "Built-in"
-                )
-            )
+        val seenIds = HashSet<String>(
+            3 + customPornhubCatalogues.size + customXhamsterCatalogues.size + allActors.size + allStudios.size
+        )
+        fun addOption(option: HeroCatalogOption) {
+            val key = option.id.trim().lowercase(Locale.US)
+            if (key.isEmpty() || key in deletedLower || !seenIds.add(key)) return
+            list.add(option)
         }
 
+        addOption(
+            HeroCatalogOption(
+                id = CATALOG_STASHDB_TRENDING,
+                displayTitle = resolveCatalogDisplayName(CATALOG_STASHDB_TRENDING, "StashDB", customCatalogNames),
+                subtitle = "StashDB  |  Latest",
+                badge = "Built-in"
+            )
+        )
+        addOption(
+            HeroCatalogOption(
+                id = CATALOG_JAVSTASH_TRENDING,
+                displayTitle = resolveCatalogDisplayName(CATALOG_JAVSTASH_TRENDING, "JAVStash", customCatalogNames),
+                subtitle = "JAVStash.org  |  Latest",
+                badge = "Built-in"
+            )
+        )
+        addOption(
+            HeroCatalogOption(
+                id = CATALOG_SEXMEX_LATEST,
+                displayTitle = resolveCatalogDisplayName(CATALOG_SEXMEX_LATEST, "SexMex", customCatalogNames),
+                subtitle = "SexMex  |  Latest",
+                badge = "Built-in"
+            )
+        )
+
         for (phCat in customPornhubCatalogues) {
-            if (phCat.id in deletedCatalogIds) continue
-            list.add(
+            addOption(
                 HeroCatalogOption(
                     id = phCat.id,
                     displayTitle = resolveCatalogDisplayName(phCat.id, phCat.modelName, customCatalogNames),
-                    subtitle = "PornHub  |  Most Viewed",
+                    subtitle = "PornHub  |  Latest",
                     badge = "PornHub"
                 )
             )
         }
 
         for (xhCat in customXhamsterCatalogues) {
-            if (xhCat.id in deletedCatalogIds) continue
-            list.add(
+            addOption(
                 HeroCatalogOption(
                     id = xhCat.id,
                     displayTitle = resolveCatalogDisplayName(xhCat.id, xhCat.modelName, customCatalogNames),
-                    subtitle = "xHamster  |  Trending",
+                    subtitle = "xHamster  |  Latest",
                     badge = "xHamster"
                 )
             )
@@ -113,7 +117,6 @@ object HeroModePolicy {
 
         for (actor in allActors) {
             val catId = "$ACTOR_CATALOG_PREFIX${actor.name}"
-            if (catId in deletedCatalogIds) continue
             val isSexMexActor = SexMexScraper.isSexMexActorId(actor.stashDbId)
             val cleanActorName = if (isSexMexActor) {
                 SexMexScraper.stripSexMexCatalogSuffix(actor.name)
@@ -125,7 +128,7 @@ object HeroModePolicy {
                 actor.isJavStash -> "JAVStash.org  |  Performer"
                 else -> "StashDB  |  Performer"
             }
-            list.add(
+            addOption(
                 HeroCatalogOption(
                     id = catId,
                     displayTitle = resolveCatalogDisplayName(catId, cleanActorName, customCatalogNames),
@@ -137,9 +140,8 @@ object HeroModePolicy {
 
         for (studio in allStudios) {
             val catId = "$STUDIO_CATALOG_PREFIX${studio.name}"
-            if (catId in deletedCatalogIds) continue
             val sourceLabel = if (studio.isJavStash) "JAVStash.org  |  Studio" else "StashDB  |  Studio"
-            list.add(
+            addOption(
                 HeroCatalogOption(
                     id = catId,
                     displayTitle = resolveCatalogDisplayName(catId, studio.name, customCatalogNames),
@@ -151,8 +153,8 @@ object HeroModePolicy {
 
         if (catalogOrder.isEmpty()) return list
         val orderMap = HashMap<String, Int>(catalogOrder.size)
-        catalogOrder.forEachIndexed { index, id -> orderMap.putIfAbsent(id, index) }
-        return list.sortedWith(compareBy { orderMap[it.id] ?: Int.MAX_VALUE })
+        catalogOrder.forEachIndexed { index, id -> orderMap.putIfAbsent(id.trim().lowercase(Locale.US), index) }
+        return list.sortedWith(compareBy { orderMap[it.id.trim().lowercase(Locale.US)] ?: Int.MAX_VALUE })
     }
 
     fun sanitizeSelectedCatalogIds(
@@ -160,12 +162,19 @@ object HeroModePolicy {
         validAvailableIds: Set<String>
     ): List<String> {
         if (selectedIds.isEmpty() || validAvailableIds.isEmpty()) return emptyList()
+        val canonicalByLower = HashMap<String, String>(validAvailableIds.size)
+        for (validId in validAvailableIds) {
+            val clean = validId.trim()
+            if (clean.isNotEmpty()) {
+                canonicalByLower.putIfAbsent(clean.lowercase(Locale.US), clean)
+            }
+        }
         val seen = LinkedHashSet<String>(selectedIds.size)
         for (raw in selectedIds) {
             val clean = raw.trim()
-            if (clean.isNotEmpty() && clean in validAvailableIds) {
-                seen.add(clean)
-            }
+            if (clean.isEmpty()) continue
+            val canonical = canonicalByLower[clean.lowercase(Locale.US)] ?: continue
+            seen.add(canonical)
         }
         return seen.toList()
     }
@@ -177,7 +186,11 @@ object HeroModePolicy {
     ): Boolean {
         if (!enabled) return false
         val effectiveCount = if (validAvailableIds == null) {
-            selectedIds.asSequence().map { it.trim() }.filter { it.isNotEmpty() }.distinct().count()
+            selectedIds.asSequence()
+                .map { it.trim() }
+                .filter { it.isNotEmpty() }
+                .distinctBy { it.lowercase(Locale.US) }
+                .count()
         } else {
             sanitizeSelectedCatalogIds(selectedIds, validAvailableIds).size
         }
@@ -191,10 +204,15 @@ object HeroModePolicy {
         val cleanTarget = removedCatalogId.trim()
         if (cleanTarget.isEmpty() || currentSettings.heroCatalogIds.isEmpty()) return currentSettings
         val remaining = currentSettings.heroCatalogIds.filterNot {
-            it.equals(cleanTarget, ignoreCase = true)
+            it.trim().equals(cleanTarget, ignoreCase = true)
         }
         if (remaining.size == currentSettings.heroCatalogIds.size) return currentSettings
-        val nextEnabled = currentSettings.heroModeEnabled && remaining.size >= MIN_CATALOGUES
+        val distinctCount = remaining.asSequence()
+            .map { it.trim() }
+            .filter { it.isNotEmpty() }
+            .distinctBy { it.lowercase(Locale.US) }
+            .count()
+        val nextEnabled = currentSettings.heroModeEnabled && distinctCount >= MIN_CATALOGUES
         return currentSettings.copy(
             heroCatalogIds = remaining,
             heroModeEnabled = nextEnabled
@@ -263,7 +281,12 @@ object HeroModePolicy {
         return result
     }
 
+    private fun isValidCoverCandidate(raw: String?): Boolean {
+        val clean = raw?.trim().orEmpty()
+        return clean.isNotEmpty() && !clean.equals("null", ignoreCase = true)
+    }
+
     private fun hasUsableCover(scene: StashScene): Boolean {
-        return !scene.coverUrl.isNullOrBlank() || !scene.fallbackCoverUrl.isNullOrBlank()
+        return isValidCoverCandidate(scene.coverUrl) || isValidCoverCandidate(scene.fallbackCoverUrl)
     }
 }

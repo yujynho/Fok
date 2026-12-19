@@ -3,22 +3,16 @@ package com.example.ui.components
 import android.widget.Toast
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -32,7 +26,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
@@ -45,7 +38,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.R
-import com.example.data.local.entity.HeroDisplayStyle
 import com.example.data.local.entity.SettingsEntity
 import com.example.data.local.entity.parseCustomCatalogNames
 import com.example.data.util.HeroModePolicy
@@ -106,9 +98,6 @@ fun SettingsHeroModePage(
     val selectedCount = selectedIds.size
     val meetsMinimum = selectedCount >= HeroModePolicy.MIN_CATALOGUES
     val isEnabled = currentSettings.heroModeEnabled && meetsMinimum
-    val activeStyle = remember(currentSettings.heroDisplayStyle) {
-        HeroDisplayStyle.fromId(currentSettings.heroDisplayStyle)
-    }
 
     var searchQuery by rememberSaveable { mutableStateOf("") }
     val filteredCatalogs = remember(availableCatalogs, searchQuery) {
@@ -180,57 +169,7 @@ fun SettingsHeroModePage(
             SettingsFooterCaption(text = stringResource(R.string.hero_mode_footer_caption))
         }
 
-        // 2. Display Style Selector (Kanime Card Stage vs Edge-to-Edge Full Width)
-        Column {
-            SettingsSectionHeader(text = stringResource(R.string.hero_mode_section_style))
-            GroupedCard {
-                HeroStylePreviewRow(
-                    selectedStyle = activeStyle,
-                    onSelectStyle = { style ->
-                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                        viewModel.setHeroDisplayStyle(style)
-                    },
-                    settingsColors = settingsColors,
-                    accent = accent
-                )
-                SettingsDivider()
-                SettingsRow(
-                    title = stringResource(R.string.hero_mode_style_card_title),
-                    subtitle = stringResource(R.string.hero_mode_style_card_subtitle),
-                    iconRole = AppIconRole.IMAGE,
-                    trailing = {
-                        SettingsRadioIndicator(
-                            selected = activeStyle == HeroDisplayStyle.CARD_STAGE,
-                            colors = settingsColors
-                        )
-                    },
-                    onClick = {
-                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                        viewModel.setHeroDisplayStyle(HeroDisplayStyle.CARD_STAGE)
-                    },
-                    modifier = Modifier.testTag("hero_style_card_stage_row")
-                )
-                SettingsDivider()
-                SettingsRow(
-                    title = stringResource(R.string.hero_mode_style_full_title),
-                    subtitle = stringResource(R.string.hero_mode_style_full_subtitle),
-                    iconRole = AppIconRole.FULLSCREEN,
-                    trailing = {
-                        SettingsRadioIndicator(
-                            selected = activeStyle == HeroDisplayStyle.FULL_WIDTH,
-                            colors = settingsColors
-                        )
-                    },
-                    onClick = {
-                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                        viewModel.setHeroDisplayStyle(HeroDisplayStyle.FULL_WIDTH)
-                    },
-                    modifier = Modifier.testTag("hero_style_full_width_row")
-                )
-            }
-        }
-
-        // 3. Catalogue Picker (Minimum 3)
+        // 2. Catalogue Picker (Minimum 3) — Card Style is always the default and sole layout
         Column {
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -421,158 +360,5 @@ fun SettingsHeroModePage(
                 }
             }
         }
-    }
-}
-
-@Composable
-private fun HeroStylePreviewRow(
-    selectedStyle: HeroDisplayStyle,
-    onSelectStyle: (HeroDisplayStyle) -> Unit,
-    settingsColors: SettingsColors,
-    accent: Color
-) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 16.dp, vertical = 14.dp),
-        horizontalArrangement = Arrangement.spacedBy(12.dp)
-    ) {
-        HeroStyleSchematicTile(
-            label = stringResource(R.string.hero_mode_style_card_title),
-            isFullWidth = false,
-            selected = selectedStyle == HeroDisplayStyle.CARD_STAGE,
-            settingsColors = settingsColors,
-            accent = accent,
-            onClick = { onSelectStyle(HeroDisplayStyle.CARD_STAGE) },
-            modifier = Modifier
-                .weight(1f)
-                .testTag("hero_style_preview_card")
-        )
-        HeroStyleSchematicTile(
-            label = stringResource(R.string.hero_mode_style_full_title),
-            isFullWidth = true,
-            selected = selectedStyle == HeroDisplayStyle.FULL_WIDTH,
-            settingsColors = settingsColors,
-            accent = accent,
-            onClick = { onSelectStyle(HeroDisplayStyle.FULL_WIDTH) },
-            modifier = Modifier
-                .weight(1f)
-                .testTag("hero_style_preview_full")
-        )
-    }
-}
-
-@Composable
-private fun HeroStyleSchematicTile(
-    label: String,
-    isFullWidth: Boolean,
-    selected: Boolean,
-    settingsColors: SettingsColors,
-    accent: Color,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier
-) {
-    val borderColor by animateColorAsState(
-        targetValue = if (selected) accent else settingsColors.divider,
-        animationSpec = AppMotion.DefaultColorSpec,
-        label = "hero_preview_border"
-    )
-    val frameShape = RoundedCornerShape(14.dp)
-    val bannerBg = if (settingsColors.isLight) Color(0xFF2B2D31) else Color(0xFF34363B)
-
-    Column(
-        modifier = modifier
-            .clip(frameShape)
-            .background(settingsColors.fieldContainer)
-            .border(width = if (selected) 1.8.dp else 0.9.dp, color = borderColor, shape = frameShape)
-            .clickable(role = Role.RadioButton, onClick = onClick)
-            .padding(bottom = 10.dp),
-        horizontalAlignment = Alignment.CenterHorizontally
-    ) {
-        // Mini Home screen mockup strip
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(top = 10.dp)
-        ) {
-            Box(
-                modifier = Modifier
-                    .padding(horizontal = 10.dp)
-                    .width(28.dp)
-                    .height(5.dp)
-                    .clip(CircleShape)
-                    .background(settingsColors.textSecondary.copy(alpha = 0.4f))
-            )
-            Spacer(modifier = Modifier.height(if (isFullWidth) 5.dp else 6.dp))
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = if (isFullWidth) 0.dp else 8.dp)
-                    .aspectRatio(16f / 9f)
-                    .clip(if (isFullWidth) RectangleShape else RoundedCornerShape(9.dp))
-                    .background(bannerBg)
-            ) {
-                // Bottom-left schematic logo
-                Box(
-                    modifier = Modifier
-                        .align(Alignment.BottomStart)
-                        .padding(start = 7.dp, bottom = 10.dp)
-                        .width(34.dp)
-                        .height(6.dp)
-                        .clip(RoundedCornerShape(2.dp))
-                        .background(Color.White.copy(alpha = 0.9f))
-                )
-                // Bottom-right schematic Go details pill
-                Box(
-                    modifier = Modifier
-                        .align(Alignment.BottomEnd)
-                        .padding(end = 7.dp, bottom = 9.dp)
-                        .width(26.dp)
-                        .height(8.dp)
-                        .clip(CircleShape)
-                        .background(Color.White)
-                )
-                // Bottom-center schematic dots
-                Row(
-                    modifier = Modifier
-                        .align(Alignment.BottomCenter)
-                        .padding(bottom = 3.dp),
-                    horizontalArrangement = Arrangement.spacedBy(2.dp)
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .width(7.dp)
-                            .height(2.5.dp)
-                            .clip(CircleShape)
-                            .background(Color.White)
-                    )
-                    Box(
-                        modifier = Modifier
-                            .size(2.5.dp)
-                            .clip(CircleShape)
-                            .background(Color.White.copy(alpha = 0.5f))
-                    )
-                }
-            }
-            Spacer(modifier = Modifier.height(6.dp))
-            // Mini placeholder row representing first catalogue underneath
-            Box(
-                modifier = Modifier
-                    .padding(horizontal = 10.dp)
-                    .width(42.dp)
-                    .height(4.dp)
-                    .clip(CircleShape)
-                    .background(settingsColors.textSecondary.copy(alpha = 0.28f))
-            )
-        }
-        Spacer(modifier = Modifier.height(8.dp))
-        Text(
-            text = label,
-            color = if (selected) settingsColors.textPrimary else settingsColors.textSecondary,
-            fontSize = 12.5.sp,
-            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis
-        )
     }
 }

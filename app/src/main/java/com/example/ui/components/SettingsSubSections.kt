@@ -121,7 +121,12 @@ fun SettingsMainMenu(
                 modifier = Modifier.testTag("settings_catalogues_row")
             )
             SettingsDivider()
-            val heroEnabledCount = currentSettings.heroCatalogIds.distinct().size
+            val heroEnabledCount = currentSettings.heroCatalogIds
+                .asSequence()
+                .map { it.trim() }
+                .filter { it.isNotEmpty() }
+                .distinctBy { it.lowercase(java.util.Locale.US) }
+                .count()
             val isHeroOn = currentSettings.heroModeEnabled &&
                 heroEnabledCount >= com.example.data.util.HeroModePolicy.MIN_CATALOGUES
             SettingsRow(

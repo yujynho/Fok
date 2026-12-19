@@ -62,7 +62,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.data.local.entity.ActorEntity
-import com.example.data.local.entity.HeroDisplayStyle
+import com.example.data.util.SceneReleasePolicy
 import com.example.data.local.entity.StudioEntity
 import com.example.data.local.entity.parseCustomCatalogNames
 import com.example.data.local.entity.resolveCatalogDisplayName
@@ -424,16 +424,11 @@ fun HomeScreen(
             validAvailableIds = if (isHomeCatalogMetadataHydrated) availableHeroIdSet else null
         )
     }
-    val heroDisplayStyle = remember(currentSettings.heroDisplayStyle) {
-        HeroDisplayStyle.fromId(currentSettings.heroDisplayStyle)
-    }
     val heroSlides = remember(
         isHeroActive,
         selectedHeroCatalogIds,
         heroCatalogScenes,
         heroCatalogTitles,
-        stashScenes,
-        javStashScenes,
         sexMexScenes
     ) {
         if (!isHeroActive) {
@@ -442,12 +437,10 @@ fun HomeScreen(
             val scenesByCatalog = LinkedHashMap<String, List<StashScene>>(selectedHeroCatalogIds.size)
             for (catId in selectedHeroCatalogIds) {
                 val scenes = when (catId) {
-                    HeroModePolicy.CATALOG_STASHDB_TRENDING ->
-                        stashScenes.ifEmpty { heroCatalogScenes[catId].orEmpty() }
-                    HeroModePolicy.CATALOG_JAVSTASH_TRENDING ->
-                        javStashScenes.ifEmpty { heroCatalogScenes[catId].orEmpty() }
                     HeroModePolicy.CATALOG_SEXMEX_LATEST ->
-                        sexMexScenes.ifEmpty { heroCatalogScenes[catId].orEmpty() }
+                        heroCatalogScenes[catId].orEmpty().ifEmpty {
+                            SceneReleasePolicy.sortWithReleasedFirst(sexMexScenes)
+                        }
                     else -> heroCatalogScenes[catId].orEmpty()
                 }
                 if (scenes.isNotEmpty()) scenesByCatalog[catId] = scenes
@@ -455,7 +448,12 @@ fun HomeScreen(
             HeroModePolicy.interleaveTrendingSlides(
                 selectedCatalogIds = selectedHeroCatalogIds,
                 scenesByCatalog = scenesByCatalog,
-                catalogTitles = heroCatalogTitles
+                catalogTitles = heroCatalogTitles,
+                maxPerCatalog = HeroModePolicy.MAX_SCENES_PER_CATALOGUE,
+                maxTotal = maxOf(
+                    HeroModePolicy.MAX_TOTAL_HERO_SCENES,
+                    selectedHeroCatalogIds.size * HeroModePolicy.MAX_SCENES_PER_CATALOGUE
+                )
             )
         }
     }
@@ -463,17 +461,12 @@ fun HomeScreen(
         isHeroActive,
         isHomeCatalogMetadataHydrated,
         selectedHeroCatalogIds,
+        heroCatalogScenes,
         heroLoadingCatalogIds,
         heroAttemptedCatalogIds,
         heroCatalogErrors,
-        isStashLoading,
-        isJavStashLoading,
         isSexMexLoading,
-        stashScenes,
-        javStashScenes,
         sexMexScenes,
-        stashError,
-        javStashError,
         sexMexError
     ) {
         if (!isHeroActive) {
@@ -483,21 +476,19 @@ fun HomeScreen(
         } else {
             val anySelectedLoading = selectedHeroCatalogIds.any { catId ->
                 when (catId) {
-                    HeroModePolicy.CATALOG_STASHDB_TRENDING -> isStashLoading || catId in heroLoadingCatalogIds
-                    HeroModePolicy.CATALOG_JAVSTASH_TRENDING -> isJavStashLoading || catId in heroLoadingCatalogIds
                     HeroModePolicy.CATALOG_SEXMEX_LATEST -> isSexMexLoading || catId in heroLoadingCatalogIds
                     else -> catId in heroLoadingCatalogIds
                 }
             }
             val anySelectedPendingFirstAttempt = selectedHeroCatalogIds.any { catId ->
                 when (catId) {
-                    HeroModePolicy.CATALOG_STASHDB_TRENDING ->
-                        stashScenes.isEmpty() && stashError == null && catId !in heroAttemptedCatalogIds && catId !in heroCatalogErrors
-                    HeroModePolicy.CATALOG_JAVSTASH_TRENDING ->
-                        javStashScenes.isEmpty() && javStashError == null && catId !in heroAttemptedCatalogIds && catId !in heroCatalogErrors
                     HeroModePolicy.CATALOG_SEXMEX_LATEST ->
-                        sexMexScenes.isEmpty() && sexMexError == null && catId !in heroAttemptedCatalogIds && catId !in heroCatalogErrors
-                    else -> catId !in heroAttemptedCatalogIds && catId !in heroCatalogErrors
+                        sexMexScenes.isEmpty() && sexMexError == null &&
+                            heroCatalogScenes[catId].orEmpty().isEmpty() &&
+                            catId !in heroAttemptedCatalogIds && catId !in heroCatalogErrors
+                    else ->
+                        heroCatalogScenes[catId].orEmpty().isEmpty() &&
+                            catId !in heroAttemptedCatalogIds && catId !in heroCatalogErrors
                 }
             }
             anySelectedLoading || anySelectedPendingFirstAttempt
@@ -585,11 +576,7 @@ fun HomeScreen(
                 }
             }
 
-            val homeTopContentPadding = when {
-                isHeroActive && heroDisplayStyle == HeroDisplayStyle.FULL_WIDTH -> 0.dp
-                isHeroActive -> 8.dp
-                else -> 12.dp
-            }
+            val homeTopContentPadding = if (isHeroActive) 8.dp else 12.dp
 
             // Primary Home Catalog Feed kept warm underneath search overlay for instant toggle without re-inflation
             LazyColumn(
@@ -607,7 +594,6 @@ fun HomeScreen(
                             contentType = "home_hero_mode_skeleton"
                         ) {
                             HomeHeroSkeleton(
-                                displayStyle = heroDisplayStyle,
                                 phaseProvider = phaseProvider
                             )
                         }
@@ -633,7 +619,6 @@ fun HomeScreen(
                             Column(modifier = Modifier.fillMaxWidth()) {
                                 HomeHeroSection(
                                     slides = heroSlides,
-                                    displayStyle = heroDisplayStyle,
                                     isLoading = isHeroLoading,
                                     isAutoScrollEnabled = isHomeScreenActive && !isSearchMode,
                                     phaseProvider = phaseProvider,
@@ -642,7 +627,9 @@ fun HomeScreen(
                                     },
                                     onRetry = {
                                         viewModel.refreshHeroModeFeeds(force = true)
-                                    }
+                                    },
+                                    onRequestSexMexCoverRefresh = viewModel::requestSexMexCoverRefresh,
+                                    onRequestPornhubCoverRefresh = viewModel::requestPornhubCoverRefresh
                                 )
                                 if (activeCatalogIds.isNotEmpty()) {
                                     Spacer(modifier = Modifier.height(16.dp))

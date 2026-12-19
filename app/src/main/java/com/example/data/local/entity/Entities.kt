@@ -118,6 +118,7 @@ data class SettingsEntity(
     val navBarBlurDp: Int = 24,
     val navBarActiveTabBlurDp: Int = 16,
     val navBarActiveTabIntensity: Float = 0.6f,
+    val navBarStyle: String = NavBarStyle.LIQUID_GLASS.id,
     val isPasscodeEnabled: Boolean = false,
     val passcodeHash: String = "",
     val catalogOrder: List<String> = emptyList(),
@@ -150,15 +151,23 @@ data class SettingsEntity(
     val heroCatalogIds: List<String> = emptyList()
 )
 
-enum class HeroDisplayStyle(val id: String, val label: String) {
-    CARD_STAGE("CARD_STAGE", "Card Style"),
-    FULL_WIDTH("FULL_WIDTH", "Full Width");
+enum class NavBarStyle(val id: String, val label: String) {
+    LIQUID_GLASS("LIQUID_GLASS", "Liquid Glass"),
+    MOCHY_FROSTED("MOCHY_FROSTED", "Mochy Frosted");
 
     companion object {
-        fun fromId(raw: String?): HeroDisplayStyle {
-            val clean = raw?.trim().orEmpty()
-            return entries.firstOrNull { it.id.equals(clean, ignoreCase = true) } ?: CARD_STAGE
+        fun fromId(raw: String?): NavBarStyle {
+            val normalized = raw?.trim().orEmpty()
+            return entries.firstOrNull { it.id.equals(normalized, ignoreCase = true) } ?: LIQUID_GLASS
         }
+    }
+}
+
+enum class HeroDisplayStyle(val id: String, val label: String) {
+    CARD_STAGE("CARD_STAGE", "Card Style");
+
+    companion object {
+        fun fromId(@Suppress("UNUSED_PARAMETER") raw: String?): HeroDisplayStyle = CARD_STAGE
     }
 }
 

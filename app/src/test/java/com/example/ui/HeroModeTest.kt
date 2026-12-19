@@ -58,6 +58,7 @@ class HeroModeTest {
             "A" to listOf(
                 sampleScene("1"),
                 sampleScene("no-cover", coverUrl = "   ", fallbackCoverUrl = null),
+                sampleScene("null-cover", coverUrl = "null", fallbackCoverUrl = " NULL "),
                 sampleScene("4"),
                 sampleScene("7")
             ),
@@ -87,6 +88,28 @@ class HeroModeTest {
     }
 
     @Test
+    fun interleaveTrendingSlides_takesFourScenesFromEverySelectedCatalogue() {
+        assertEquals(4, HeroModePolicy.MAX_SCENES_PER_CATALOGUE)
+        assertTrue(HeroModePolicy.MAX_TOTAL_HERO_SCENES >= 20)
+
+        val catalogIds = listOf("A", "B", "C", "D", "E")
+        val scenesByCatalog = catalogIds.associateWith { catId ->
+            (1..6).map { idx -> sampleScene("${catId}_$idx") }
+        }
+
+        val slides = HeroModePolicy.interleaveTrendingSlides(
+            selectedCatalogIds = catalogIds,
+            scenesByCatalog = scenesByCatalog
+        )
+
+        assertEquals(20, slides.size)
+        for (catId in catalogIds) {
+            val idsForCatalog = slides.filter { it.catalogId == catId }.map { it.scene.id }
+            assertEquals(listOf("${catId}_1", "${catId}_2", "${catId}_3", "${catId}_4"), idsForCatalog)
+        }
+    }
+
+    @Test
     fun removeDeletedCatalogFromHero_autoDisablesOnlyWhenDroppingBelowMinimum() {
         val withFour = SettingsEntity(
             heroModeEnabled = true,
@@ -100,23 +123,32 @@ class HeroModeTest {
         assertFalse(afterSecondDelete.heroModeEnabled)
         assertEquals(2, afterSecondDelete.heroCatalogIds.size)
 
+        val withCaseDuplicates = SettingsEntity(
+            heroModeEnabled = true,
+            heroCatalogIds = listOf("STASHDB_TRENDING", "stashdb_trending", "JAVSTASH_TRENDING", "SEXMEX_LATEST")
+        )
+        val afterDupDelete = HeroModePolicy.removeDeletedCatalogFromHero(withCaseDuplicates, "SEXMEX_LATEST")
+        assertFalse(afterDupDelete.heroModeEnabled)
+
         val unaffected = HeroModePolicy.removeDeletedCatalogFromHero(withFour, "STUDIO:Unknown")
         assertTrue(unaffected === withFour)
     }
 
     @Test
-    fun buildAvailableCatalogOptions_excludesDeletedAppliesOrderAndCustomNames() {
+    fun buildAvailableCatalogOptions_excludesDeletedAppliesOrderCustomNamesAndDeduplicates() {
         val options = HeroModePolicy.buildAvailableCatalogOptions(
             allActors = listOf(
-                ActorEntity(id = "a1", name = "Jane", isJavStash = false)
+                ActorEntity(id = "a1", name = "Jane", isJavStash = false),
+                ActorEntity(id = "a2", name = "jane", isJavStash = true)
             ),
             allStudios = listOf(
-                StudioEntity(id = "s1", name = "Vixen", isJavStash = false)
+                StudioEntity(id = "s1", name = "Vixen", isJavStash = false),
+                StudioEntity(id = "s2", name = "VIXEN", isJavStash = false)
             ),
             customPornhubCatalogues = emptyList(),
             customXhamsterCatalogues = emptyList(),
-            deletedCatalogIds = setOf(HeroModePolicy.CATALOG_JAVSTASH_TRENDING),
-            catalogOrder = listOf("STUDIO:Vixen", HeroModePolicy.CATALOG_SEXMEX_LATEST),
+            deletedCatalogIds = setOf(HeroModePolicy.CATALOG_JAVSTASH_TRENDING.lowercase()),
+            catalogOrder = listOf("studio:vixen", HeroModePolicy.CATALOG_SEXMEX_LATEST),
             customCatalogNames = mapOf("STUDIO:Vixen" to "Vixen Official")
         )
 
@@ -125,10 +157,24 @@ class HeroModeTest {
             options.map { it.id }
         )
         assertEquals("Vixen Official", options.first().displayTitle)
+        assertTrue(options.first { it.id == HeroModePolicy.CATALOG_STASHDB_TRENDING }.subtitle.contains("Latest"))
+        assertTrue(options.first { it.id == HeroModePolicy.CATALOG_SEXMEX_LATEST }.subtitle.contains("Latest"))
+        assertEquals(
+            listOf("STUDIO:Vixen", "ACTOR:Jane"),
+            HeroModePolicy.sanitizeSelectedCatalogIds(
+                listOf("studio:vixen", "ACTOR:jane", "ACTOR:Jane"),
+                options.map { it.id }.toSet()
+            )
+        )
     }
 
     @Test
-    fun cloudBackupCodec_andSafetyMerge_preserveHeroModeSettingsAndEnforceMinimum() {
+    fun cloudBackupCodec_andSafetyMerge_preserveHeroModeSettingsNormalizeLegacyStyleAndEnforceMinimum() {
+        assertEquals(listOf(HeroDisplayStyle.CARD_STAGE), HeroDisplayStyle.entries)
+        assertEquals(HeroDisplayStyle.CARD_STAGE, HeroDisplayStyle.fromId("FULL_WIDTH"))
+        assertEquals(HeroDisplayStyle.CARD_STAGE, HeroDisplayStyle.fromId("UNKNOWN_STYLE"))
+        assertEquals(HeroDisplayStyle.CARD_STAGE, HeroDisplayStyle.fromId(null))
+
         val selected = listOf(
             HeroModePolicy.CATALOG_STASHDB_TRENDING,
             HeroModePolicy.CATALOG_JAVSTASH_TRENDING,
@@ -136,7 +182,7 @@ class HeroModeTest {
         )
         val originalSettings = SettingsEntity(
             heroModeEnabled = true,
-            heroDisplayStyle = HeroDisplayStyle.FULL_WIDTH.id,
+            heroDisplayStyle = "FULL_WIDTH",
             heroCatalogIds = selected
         )
 
@@ -152,13 +198,13 @@ class HeroModeTest {
         val decoded = CloudBackupCodec.decode(encoded.payload).getOrThrow()
         val restored = decoded.settings!!
         assertTrue(restored.heroModeEnabled)
-        assertEquals(HeroDisplayStyle.FULL_WIDTH.id, restored.heroDisplayStyle)
+        assertEquals(HeroDisplayStyle.CARD_STAGE.id, restored.heroDisplayStyle)
         assertEquals(selected, restored.heroCatalogIds)
 
         // If a remote backup has enabled=true but only 2 catalogues, merge must auto-disable it.
         val invalidRemote = SettingsEntity(
             heroModeEnabled = true,
-            heroDisplayStyle = "UNKNOWN_STYLE",
+            heroDisplayStyle = "FULL_WIDTH",
             heroCatalogIds = listOf("STASHDB_TRENDING", "JAVSTASH_TRENDING")
         )
         val merged = CloudSyncSafetyEngine.smartMergeBackup(

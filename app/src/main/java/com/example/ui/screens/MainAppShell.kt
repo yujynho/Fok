@@ -324,10 +324,14 @@ fun MainAppShell(viewModel: MainViewModel) {
     val sysNavBottomDp = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
     var measuredNavBarHeightPx by remember { mutableIntStateOf(0) }
     val shouldReserveBottomBarInset = activeVideo == null && currentScreen.routePolicy.showBottomBar
+    val activeNavBarStyle = remember(currentSettings.navBarStyle) {
+        com.example.data.local.entity.NavBarStyle.fromId(currentSettings.navBarStyle)
+    }
     val navBarBottomInsetDp = remember(
         shouldReserveBottomBarInset,
         measuredNavBarHeightPx,
         currentSettings.navBarHeightDp,
+        activeNavBarStyle,
         isShellLandscape,
         sysNavBottomDp,
         density
@@ -336,6 +340,8 @@ fun MainAppShell(viewModel: MainViewModel) {
             sysNavBottomDp + 16.dp
         } else if (measuredNavBarHeightPx > 0) {
             with(density) { measuredNavBarHeightPx.toDp() } + 12.dp
+        } else if (activeNavBarStyle == com.example.data.local.entity.NavBarStyle.MOCHY_FROSTED) {
+            64.dp + 16.dp + sysNavBottomDp + 12.dp
         } else {
             val safeBarH = currentSettings.navBarHeightDp.coerceIn(48, 80)
             val effectiveBarH = if (isShellLandscape) (safeBarH * 0.82f).dp else safeBarH.dp
@@ -992,43 +998,57 @@ fun MainAppShell(viewModel: MainViewModel) {
                                     }
                                 }
                         ) {
-                            LiquidGlassNavigationBar(
-                                selectedId = selectedTabId,
-                                onItemSelected = { item ->
-                                    viewModel.navigateTo(item.targetScreen)
-                                },
-                                onItemReselected = { item ->
-                                    if (currentScreen.routePolicy.layer == com.example.ui.RouteLayer.SECONDARY) {
-                                        viewModel.navigateBack()
-                                    } else {
-                                        when (item.id) {
-                                            "home" -> {
-                                                if (viewModel.isHomeSearchExpanded.value || viewModel.searchQuery.value.isNotEmpty()) {
-                                                    viewModel.collapseAndClearHomeSearch()
-                                                }
-                                                viewModel.triggerScrollToTop("home")
+                            val handleTabSelected: (com.example.ui.components.glass.LiquidGlassNavItem) -> Unit = { item ->
+                                viewModel.navigateTo(item.targetScreen)
+                            }
+                            val handleTabReselected: (com.example.ui.components.glass.LiquidGlassNavItem) -> Unit = { item ->
+                                if (currentScreen.routePolicy.layer == com.example.ui.RouteLayer.SECONDARY) {
+                                    viewModel.navigateBack()
+                                } else {
+                                    when (item.id) {
+                                        "home" -> {
+                                            if (viewModel.isHomeSearchExpanded.value || viewModel.searchQuery.value.isNotEmpty()) {
+                                                viewModel.collapseAndClearHomeSearch()
                                             }
-                                            "actor_studio" -> {
-                                                viewModel.triggerScrollToTop("actor_studio")
+                                            viewModel.triggerScrollToTop("home")
+                                        }
+                                        "actor_studio" -> {
+                                            viewModel.triggerScrollToTop("actor_studio")
+                                        }
+                                        "onlyhaven" -> {
+                                            viewModel.triggerScrollToTop("onlyhaven")
+                                        }
+                                        "kanime" -> {
+                                            if (viewModel.kanimeSearchQuery.value.isNotEmpty()) {
+                                                viewModel.setKanimeSearchQuery("")
                                             }
-                                            "onlyhaven" -> {
-                                                viewModel.triggerScrollToTop("onlyhaven")
-                                            }
-                                            "kanime" -> {
-                                                if (viewModel.kanimeSearchQuery.value.isNotEmpty()) {
-                                                    viewModel.setKanimeSearchQuery("")
-                                                }
-                                                viewModel.triggerScrollToTop("kanime")
-                                            }
+                                            viewModel.triggerScrollToTop("kanime")
                                         }
                                     }
-                                },
-                                barHeightDp = currentSettings.navBarHeightDp,
-                                transparency = currentSettings.navBarTransparency,
-                                blurRadiusDp = currentSettings.navBarBlurDp,
-                                activeTabBlurDp = currentSettings.navBarActiveTabBlurDp,
-                                activeTabIntensity = currentSettings.navBarActiveTabIntensity
-                            )
+                                }
+                            }
+
+                            when (activeNavBarStyle) {
+                                com.example.data.local.entity.NavBarStyle.MOCHY_FROSTED -> {
+                                    com.example.ui.components.glass.MochyNavigationBar(
+                                        selectedId = selectedTabId,
+                                        onItemSelected = handleTabSelected,
+                                        onItemReselected = handleTabReselected
+                                    )
+                                }
+                                com.example.data.local.entity.NavBarStyle.LIQUID_GLASS -> {
+                                    LiquidGlassNavigationBar(
+                                        selectedId = selectedTabId,
+                                        onItemSelected = handleTabSelected,
+                                        onItemReselected = handleTabReselected,
+                                        barHeightDp = currentSettings.navBarHeightDp,
+                                        transparency = currentSettings.navBarTransparency,
+                                        blurRadiusDp = currentSettings.navBarBlurDp,
+                                        activeTabBlurDp = currentSettings.navBarActiveTabBlurDp,
+                                        activeTabIntensity = currentSettings.navBarActiveTabIntensity
+                                    )
+                                }
+                            }
                         }
 
                         AnimatedVisibility(

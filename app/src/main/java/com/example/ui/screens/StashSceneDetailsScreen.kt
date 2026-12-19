@@ -975,7 +975,15 @@ fun StashSceneDetailsScreen(
                         }
                     }
 
-                    val navBarClearance = currentSettings.navBarHeightDp.coerceIn(48, 80).dp + 56.dp
+                    val navBarHeight = if (
+                        com.example.data.local.entity.NavBarStyle.fromId(currentSettings.navBarStyle) ==
+                        com.example.data.local.entity.NavBarStyle.MOCHY_FROSTED
+                    ) {
+                        64.dp
+                    } else {
+                        currentSettings.navBarHeightDp.coerceIn(48, 80).dp
+                    }
+                    val navBarClearance = navBarHeight + 56.dp
                     Spacer(
                         modifier = Modifier
                             .navigationBarsPadding()

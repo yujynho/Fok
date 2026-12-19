@@ -1022,6 +1022,7 @@ object CloudSyncSafetyEngine {
             heroCatalogIds = mergedHeroCatalogs,
             heroModeEnabled = mergedHeroEnabled,
             heroDisplayStyle = com.example.data.local.entity.HeroDisplayStyle.fromId(primary.heroDisplayStyle).id,
+            navBarStyle = com.example.data.local.entity.NavBarStyle.fromId(primary.navBarStyle).id,
             studioLogoConfigsJson = mergeJsonObjectStrings(primary.studioLogoConfigsJson, secondary.studioLogoConfigsJson),
             customCatalogNamesJson = mergeJsonObjectStrings(primary.customCatalogNamesJson, secondary.customCatalogNamesJson),
             cardDepthConfigJson = mergeJsonObjectStrings(primary.cardDepthConfigJson, secondary.cardDepthConfigJson),

@@ -1289,6 +1289,8 @@ object CloudBackupCodec {
             if (settings.navBarBlurDp != def.navBarBlurDp) stObj.put("nb", settings.navBarBlurDp)
             if (settings.navBarActiveTabBlurDp != def.navBarActiveTabBlurDp) stObj.put("nab", settings.navBarActiveTabBlurDp)
             if (abs(settings.navBarActiveTabIntensity - def.navBarActiveTabIntensity) > 0.01f) stObj.put("nai", settings.navBarActiveTabIntensity.toDouble())
+            val normalizedNavBarStyle = com.example.data.local.entity.NavBarStyle.fromId(settings.navBarStyle).id
+            if (normalizedNavBarStyle != def.navBarStyle) stObj.put("nbs", normalizedNavBarStyle)
             if (settings.catalogOrder.isNotEmpty()) stObj.put("co", JSONArray(settings.catalogOrder))
             if (settings.disabledCatalogIds.isNotEmpty()) stObj.put("dc", JSONArray(settings.disabledCatalogIds))
             stObj.put("ll", settings.logoOnLandscape)
@@ -2350,6 +2352,13 @@ object CloudBackupCodec {
                 navBarBlurDp = stObj.optInt("nb", base.navBarBlurDp),
                 navBarActiveTabBlurDp = stObj.optInt("nab", base.navBarActiveTabBlurDp),
                 navBarActiveTabIntensity = stObj.optDouble("nai", base.navBarActiveTabIntensity.toDouble()).toFloat(),
+                navBarStyle = if (stObj.has("nbs")) {
+                    com.example.data.local.entity.NavBarStyle.fromId(
+                        stObj.optString("nbs", base.navBarStyle)
+                    ).id
+                } else {
+                    base.navBarStyle
+                },
                 catalogOrder = if (stObj.has("co")) readStringList(stObj.optJSONArray("co")) else base.catalogOrder,
                 disabledCatalogIds = if (stObj.has("dc")) readStringList(stObj.optJSONArray("dc")) else base.disabledCatalogIds,
                 logoOnLandscape = if (stObj.has("ll")) stObj.optBoolean("ll", base.logoOnLandscape) else base.logoOnLandscape,
