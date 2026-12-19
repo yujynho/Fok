@@ -45,3 +45,11 @@
     public static int d(...);
     public static int i(...);
 }
+
+# Strip Kotlin Intrinsics parameter-name checks to remove redundant string literals from DEX
+-assumenosideeffects class kotlin.jvm.internal.Intrinsics {
+    public static void checkNotNullParameter(java.lang.Object, java.lang.String);
+    public static void checkNotNullExpressionValue(java.lang.Object, java.lang.String);
+    public static void checkParameterIsNotNull(java.lang.Object, java.lang.String);
+    public static void checkExpressionValueIsNotNull(java.lang.Object, java.lang.String);
+}

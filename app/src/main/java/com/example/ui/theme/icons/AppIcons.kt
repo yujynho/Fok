@@ -50,12 +50,9 @@ enum class AppIconRole {
     BACK,
     CHEVRON_FORWARD,
     CHEVRON_DOWN,
-    CHEVRON_UP,
-    MENU,
     MORE_VERT,
     DRAG_HANDLE,
     PASTE,
-    COPY,
     RESET,
     REFRESH,
     CALENDAR,
@@ -90,11 +87,8 @@ enum class AppIconRole {
     CAROUSEL,
     USER_GROUP,
     VERIFIED,
-    CHAT,
-    ROOM_GRID,
     STAR,
     LANGUAGE_WEB,
-    INFO,
     WARNING,
     ERROR,
     VISIBILITY,
@@ -103,9 +97,6 @@ enum class AppIconRole {
     LOCK_OPEN,
     KEY,
     BACKSPACE,
-    DARK_MODE,
-    LIGHT_MODE,
-    OLED_MODE,
     OPACITY,
     BLUR,
     TUNE,
@@ -116,18 +107,12 @@ enum class AppIconRole {
     TRANSLATE,
     SETTINGS_INTEGRATIONS,
     SETTINGS_FILTER,
-    SETTINGS_BACKUP,
     SETTINGS_SAMPLE_DATA,
     SETTINGS_CATALOGUES,
-    CLOUD_DONE,
-    CLOUD_UPLOAD,
-    CLOUD_DOWNLOAD,
     CLOUD_SYNC,
-    CLOUD_CROSS,
     NO_SIGNAL,
     UPLOAD,
     DOWNLOAD,
-    DOWNLOAD_ARROW,
     DOWNLOAD_LIST,
     FILE_DOWNLOAD,
     FILE_UPLOAD,
@@ -276,16 +261,6 @@ object AppIcons {
                 AppIconStyle.BROKEN -> Iconsax.Broken.ArrowDownTwo
                 AppIconStyle.SOLID -> Iconsax.Bold.ArrowDownTwo
             }
-            AppIconRole.CHEVRON_UP -> when (effectiveStyle) {
-                AppIconStyle.OUTLINE -> Iconsax.Outline.ArrowUpTwo
-                AppIconStyle.BROKEN -> Iconsax.Broken.ArrowUpTwo
-                AppIconStyle.SOLID -> Iconsax.Bold.ArrowUpTwo
-            }
-            AppIconRole.MENU -> when (effectiveStyle) {
-                AppIconStyle.OUTLINE -> Iconsax.Outline.HamburgerMenu
-                AppIconStyle.BROKEN -> Iconsax.Broken.HamburgerMenu
-                AppIconStyle.SOLID -> Iconsax.Bold.HamburgerMenu
-            }
             AppIconRole.MORE_VERT -> when (effectiveStyle) {
                 AppIconStyle.OUTLINE -> Iconsax.Outline.More
                 AppIconStyle.BROKEN -> Iconsax.Broken.More
@@ -300,11 +275,6 @@ object AppIcons {
                 AppIconStyle.OUTLINE -> Iconsax.Outline.ClipboardText
                 AppIconStyle.BROKEN -> Iconsax.Broken.ClipboardText
                 AppIconStyle.SOLID -> Iconsax.Bold.ClipboardText
-            }
-            AppIconRole.COPY -> when (effectiveStyle) {
-                AppIconStyle.OUTLINE -> Iconsax.Outline.Copy
-                AppIconStyle.BROKEN -> Iconsax.Broken.Copy
-                AppIconStyle.SOLID -> Iconsax.Bold.Copy
             }
             AppIconRole.RESET -> when (effectiveStyle) {
                 AppIconStyle.OUTLINE -> Iconsax.Outline.RotateLeft
@@ -476,16 +446,6 @@ object AppIcons {
                 AppIconStyle.BROKEN -> Iconsax.Broken.Verify
                 AppIconStyle.SOLID -> Iconsax.Bold.Verify
             }
-            AppIconRole.CHAT -> when (effectiveStyle) {
-                AppIconStyle.OUTLINE -> Iconsax.Outline.Message
-                AppIconStyle.BROKEN -> Iconsax.Broken.Message
-                AppIconStyle.SOLID -> Iconsax.Bold.Message
-            }
-            AppIconRole.ROOM_GRID -> when (effectiveStyle) {
-                AppIconStyle.OUTLINE -> Iconsax.Outline.ElementFour
-                AppIconStyle.BROKEN -> Iconsax.Broken.ElementFour
-                AppIconStyle.SOLID -> Iconsax.Bold.ElementFour
-            }
             AppIconRole.STAR -> when (effectiveStyle) {
                 AppIconStyle.OUTLINE -> Iconsax.Outline.StarOne
                 AppIconStyle.BROKEN -> Iconsax.Broken.StarOne
@@ -495,11 +455,6 @@ object AppIcons {
                 AppIconStyle.OUTLINE -> Iconsax.Outline.Global
                 AppIconStyle.BROKEN -> Iconsax.Broken.Global
                 AppIconStyle.SOLID -> Iconsax.Bold.Global
-            }
-            AppIconRole.INFO -> when (effectiveStyle) {
-                AppIconStyle.OUTLINE -> Iconsax.Outline.InfoCircle
-                AppIconStyle.BROKEN -> Iconsax.Broken.InfoCircle
-                AppIconStyle.SOLID -> Iconsax.Bold.InfoCircle
             }
             AppIconRole.WARNING -> when (effectiveStyle) {
                 AppIconStyle.OUTLINE -> Iconsax.Outline.WarningTwo
@@ -540,21 +495,6 @@ object AppIcons {
                 AppIconStyle.OUTLINE -> Iconsax.Outline.BackSquare
                 AppIconStyle.BROKEN -> Iconsax.Broken.BackSquare
                 AppIconStyle.SOLID -> Iconsax.Bold.BackSquare
-            }
-            AppIconRole.DARK_MODE -> when (effectiveStyle) {
-                AppIconStyle.OUTLINE -> Iconsax.Outline.Moon
-                AppIconStyle.BROKEN -> Iconsax.Broken.Moon
-                AppIconStyle.SOLID -> Iconsax.Bold.Moon
-            }
-            AppIconRole.LIGHT_MODE -> when (effectiveStyle) {
-                AppIconStyle.OUTLINE -> Iconsax.Outline.SunOne
-                AppIconStyle.BROKEN -> Iconsax.Broken.SunOne
-                AppIconStyle.SOLID -> Iconsax.Bold.SunOne
-            }
-            AppIconRole.OLED_MODE -> when (effectiveStyle) {
-                AppIconStyle.OUTLINE -> Iconsax.Outline.SunFog
-                AppIconStyle.BROKEN -> Iconsax.Broken.SunFog
-                AppIconStyle.SOLID -> Iconsax.Bold.SunFog
             }
             AppIconRole.OPACITY -> when (effectiveStyle) {
                 AppIconStyle.OUTLINE -> Iconsax.Outline.Drop
@@ -606,11 +546,6 @@ object AppIcons {
                 AppIconStyle.BROKEN -> Iconsax.Broken.Filter
                 AppIconStyle.SOLID -> Iconsax.Bold.Filter
             }
-            AppIconRole.SETTINGS_BACKUP -> when (effectiveStyle) {
-                AppIconStyle.OUTLINE -> Iconsax.Outline.FolderCloud
-                AppIconStyle.BROKEN -> Iconsax.Broken.FolderCloud
-                AppIconStyle.SOLID -> Iconsax.Bold.FolderCloud
-            }
             AppIconRole.SETTINGS_SAMPLE_DATA -> when (effectiveStyle) {
                 AppIconStyle.OUTLINE -> Iconsax.Outline.Data
                 AppIconStyle.BROKEN -> Iconsax.Broken.Data
@@ -621,30 +556,10 @@ object AppIcons {
                 AppIconStyle.BROKEN -> Iconsax.Broken.Layer
                 AppIconStyle.SOLID -> Iconsax.Bold.Layer
             }
-            AppIconRole.CLOUD_DONE -> when (effectiveStyle) {
-                AppIconStyle.OUTLINE -> Iconsax.Outline.CloudPlus
-                AppIconStyle.BROKEN -> Iconsax.Broken.CloudPlus
-                AppIconStyle.SOLID -> Iconsax.Bold.CloudPlus
-            }
-            AppIconRole.CLOUD_UPLOAD -> when (effectiveStyle) {
-                AppIconStyle.OUTLINE -> Iconsax.Outline.CloudAdd
-                AppIconStyle.BROKEN -> Iconsax.Broken.CloudAdd
-                AppIconStyle.SOLID -> Iconsax.Bold.CloudAdd
-            }
-            AppIconRole.CLOUD_DOWNLOAD -> when (effectiveStyle) {
-                AppIconStyle.OUTLINE -> Iconsax.Outline.CloudConnection
-                AppIconStyle.BROKEN -> Iconsax.Broken.CloudConnection
-                AppIconStyle.SOLID -> Iconsax.Bold.CloudConnection
-            }
             AppIconRole.CLOUD_SYNC -> when (effectiveStyle) {
                 AppIconStyle.OUTLINE -> Iconsax.Outline.CloudChange
                 AppIconStyle.BROKEN -> Iconsax.Broken.CloudChange
                 AppIconStyle.SOLID -> Iconsax.Bold.CloudChange
-            }
-            AppIconRole.CLOUD_CROSS -> when (effectiveStyle) {
-                AppIconStyle.OUTLINE -> Iconsax.Outline.CloudCross
-                AppIconStyle.BROKEN -> Iconsax.Broken.CloudCross
-                AppIconStyle.SOLID -> Iconsax.Bold.CloudCross
             }
             AppIconRole.NO_SIGNAL -> when (effectiveStyle) {
                 AppIconStyle.OUTLINE -> NoSignalOutlineIcon
@@ -660,11 +575,6 @@ object AppIcons {
                 AppIconStyle.OUTLINE -> Iconsax.Outline.ImportCurve
                 AppIconStyle.BROKEN -> Iconsax.Broken.ImportCurve
                 AppIconStyle.SOLID -> Iconsax.Bold.ImportCurve
-            }
-            AppIconRole.DOWNLOAD_ARROW -> when (effectiveStyle) {
-                AppIconStyle.OUTLINE -> Iconsax.Outline.Receive
-                AppIconStyle.BROKEN -> Iconsax.Broken.Receive
-                AppIconStyle.SOLID -> Iconsax.Bold.Receive
             }
             AppIconRole.DOWNLOAD_LIST -> when (effectiveStyle) {
                 AppIconStyle.OUTLINE -> DownloadListOutlineIcon

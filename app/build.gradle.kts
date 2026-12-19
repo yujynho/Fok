@@ -101,7 +101,8 @@ android {
         "DebugProbesKt.bin",
         "**/*.kotlin_builtins",
         "**/*.kotlin_metadata",
-        "kotlin-tooling-metadata.json"
+        "kotlin-tooling-metadata.json",
+        "/*.properties"
       )
     }
   }
