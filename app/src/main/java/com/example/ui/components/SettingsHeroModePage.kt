@@ -512,33 +512,31 @@ private fun HeroStyleSchematicTile(
                     .clip(if (isFullWidth) RectangleShape else RoundedCornerShape(9.dp))
                     .background(bannerBg)
             ) {
-                // Bottom-left schematic logo + Go details pill
-                Column(
+                // Bottom-left schematic logo
+                Box(
                     modifier = Modifier
                         .align(Alignment.BottomStart)
-                        .padding(start = 7.dp, bottom = 6.dp),
-                    verticalArrangement = Arrangement.spacedBy(3.dp)
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .width(34.dp)
-                            .height(6.dp)
-                            .clip(RoundedCornerShape(2.dp))
-                            .background(Color.White.copy(alpha = 0.9f))
-                    )
-                    Box(
-                        modifier = Modifier
-                            .width(28.dp)
-                            .height(7.dp)
-                            .clip(CircleShape)
-                            .background(Color.White)
-                    )
-                }
-                // Bottom-right schematic dots
-                Row(
+                        .padding(start = 7.dp, bottom = 10.dp)
+                        .width(34.dp)
+                        .height(6.dp)
+                        .clip(RoundedCornerShape(2.dp))
+                        .background(Color.White.copy(alpha = 0.9f))
+                )
+                // Bottom-right schematic Go details pill
+                Box(
                     modifier = Modifier
                         .align(Alignment.BottomEnd)
-                        .padding(end = 6.dp, bottom = 7.dp),
+                        .padding(end = 7.dp, bottom = 9.dp)
+                        .width(26.dp)
+                        .height(8.dp)
+                        .clip(CircleShape)
+                        .background(Color.White)
+                )
+                // Bottom-center schematic dots
+                Row(
+                    modifier = Modifier
+                        .align(Alignment.BottomCenter)
+                        .padding(bottom = 3.dp),
                     horizontalArrangement = Arrangement.spacedBy(2.dp)
                 ) {
                     Box(

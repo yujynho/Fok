@@ -35,7 +35,7 @@ object HeroModePolicy {
     const val MIN_CATALOGUES = 3
     const val MAX_SCENES_PER_CATALOGUE = 5
     const val MAX_TOTAL_HERO_SCENES = 18
-    const val AUTO_SCROLL_INTERVAL_MS = 4800L
+    const val AUTO_SCROLL_INTERVAL_MS = 5500L
 
     const val CATALOG_STASHDB_TRENDING = "STASHDB_TRENDING"
     const val CATALOG_JAVSTASH_TRENDING = "JAVSTASH_TRENDING"
